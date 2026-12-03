@@ -874,15 +874,6 @@
         editor.dataset.serviceBound = String(bound);
         editor.querySelector('.device-editor-close').hidden = !bound;
         document.getElementById('device-editor-cancel').hidden = bound;
-        const type = document.getElementById('device-type');
-        type.disabled = bound;
-        type.title = t(bound ? '请先解绑WOL关机服务，再修改设备类型' : '识别有误时可手动修正，选择自动识别可恢复名称识别。');
-        if (bound && !document.getElementById('device-editor').open && type.value !== (device.type_override || '')) {
-          type.value = device.type_override || '';
-          type.dispatchEvent(new Event('change', {
-            bubbles: true
-          }));
-        }
         const button = document.getElementById('device-editor-unlink');
         // The shared editor changes layout before opening; no delayed hidden slot.
         button.hidden = !bound;
@@ -1091,7 +1082,7 @@
           const type = document.getElementById('device-type');
           const result = await postForm('/gateway/{{ gw.public_id }}/devices/' + editingDeviceId + '/update', {
             name: document.getElementById('device-new-name').value,
-            ...(type.disabled ? {} : {
+            ...(deviceEditorOriginal?.type === type.value ? {} : {
               device_type: type.value
             })
           });

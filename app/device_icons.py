@@ -184,6 +184,8 @@ def device_icon(device, service_detected=False):
         ("", ""),
     )
     label, path = ICONS[device_type]
+    if override in ICONS and override != "windows":
+        brand = brand_label = ""
     logo = brand in LOGO_PATHS or brand == "windows"
     if logo:
         kind = brand

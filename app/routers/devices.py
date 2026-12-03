@@ -192,12 +192,11 @@ async def update_device(
         ).fetchone()
         if not row:
             return JSONResponse({"ok": False, "msg": "子设备不存在"}, status_code=404)
-        if row["pc_service_bound"] and not row["pc_service_ignored"]:
-            if device_type is not None and device_type != row["type_override"]:
-                return JSONResponse(
-                    {"ok": False, "msg": "请先解绑WOL关机服务，再修改设备类型"},
-                    status_code=409,
-                )
+        if (
+            device_type is None
+            and row["pc_service_bound"]
+            and not row["pc_service_ignored"]
+        ):
             # Renaming an automatically identified PC must not change its type
             # while its shutdown service remains linked.
             previous = device_icon(dict(row), service_detected=True)["device_type"]
