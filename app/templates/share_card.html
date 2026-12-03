@@ -113,7 +113,7 @@
       <circle class="power-light" cx="140" cy="155" r="2" />
     </svg>
     <p id="device-message" class="message hint">{{ state.reason or ('电脑已连接，可以远程关机。' if state.can_shutdown else '电脑当前离线，可以发送开机唤醒。' if state.can_wake else '暂时无法确认设备状态，请稍后刷新。') }}</p>
-    <div class="actions">
+    <div class="actions" {% if state.preview_only %}hidden{% endif %}>
       <button id="power"
               class="action power-button"
               type="button"

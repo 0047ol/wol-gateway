@@ -788,7 +788,7 @@
          class="toast-region"
          aria-live="polite"
          aria-relevant="additions"></div>
-    <script src="/static/i18n.js?v=20261106-07"></script>
+    <script src="/static/i18n.js?v=20261203-01"></script>
     <script>
       const token = {{ token|default('')|tojson }};
       let mode = {{ mode|tojson }};
@@ -911,6 +911,7 @@
         document.getElementById('device-name').textContent = state.name || '';
         const description = state.reason || operation?.message || (busy ? (pendingAction === 'shutdown' ? '正在等待电脑离线' : '正在等待电脑上线') : state.can_shutdown ? '电脑已连接，可以远程关机。' : state.can_wake ? '电脑当前离线，可以发送开机唤醒。' : '暂时无法确认设备状态，请稍后刷新。');
         document.getElementById('device-message').textContent = t(stateFresh ? description : '状态读取失败，请刷新后重试');
+        button.parentElement.hidden = Boolean(state.preview_only);
         button.dataset.action = stateFresh ? action : '';
         button.dataset.tone = action === 'shutdown' ? 'shutdown' : 'wake';
         button.classList.toggle('waiting', busy);

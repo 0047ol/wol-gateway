@@ -240,12 +240,14 @@ def _state(conn, share, identity, session=None):
     if operation and operation["status"] in {"sending", "waiting"}:
         wake = shutdown = False
         reason = operation["message"]
+    preview_only = not (share["can_wake"] or share["can_shutdown"])
     labels = {"online": "在线", "offline": "离线", "unknown": "未知"}
     return {
         "name": row["name"],
         "status": status,
         "status_label": labels[status],
-        "reason": reason,
+        "preview_only": preview_only,
+        "reason": "仅预览设备状态" if preview_only else reason,
         "can_wake": wake,
         "can_shutdown": shutdown,
         "operation": operation,
@@ -482,8 +484,6 @@ async def create_share(
     can_shutdown: bool = Form(True),
 ):
     _require_admin(request, True)
-    if not (can_wake or can_shutdown):
-        raise HTTPException(400, "请至少选择一项电源权限")
     with mutation(("gateway", gid), ("device", did)) as conn:
         _device(conn, gid, did, True)
         existing = conn.execute(
@@ -547,8 +547,6 @@ async def create_batch_share(
     form = await request.form()
     can_wake = True if "can_wake" not in form else bool(can_wake)
     can_shutdown = True if "can_shutdown" not in form else bool(can_shutdown)
-    if not (can_wake or can_shutdown):
-        raise HTTPException(400, "请至少选择一项电源权限")
     selected = device_ids(ids)
     with mutation(("gateway", gid), *[("device", did) for did in selected]) as conn:
         _new_batch_devices(conn, gid, selected)
@@ -644,8 +642,6 @@ async def toggle_share(
         row = _manage_share(conn, gid, did)
         if enabled:
             _device(conn, gid, did, True)
-            if not (row["can_wake"] or row["can_shutdown"]):
-                raise HTTPException(409, "请先选择电源权限后保存")
         conn.execute(
             "UPDATE device_share SET enabled=?,credential_version=credential_version+1,updated_at=? WHERE id=?",
             (int(enabled), time.time(), row["id"]),
@@ -669,11 +665,9 @@ async def share_settings(
     password: str | None = Form(None),
 ):
     _require_admin(request, True)
-    enabled = bool(can_wake or can_shutdown)
     with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
         previous = _manage_share(conn, gid, did)
-        if enabled:
-            _device(conn, gid, did, True)
+        _device(conn, gid, did, True)
     if "password" in await request.form():
         raise HTTPException(400, "分享密码仅支持随机重置，不能自定义")
     with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
@@ -683,14 +677,13 @@ async def share_settings(
             or row["credential_version"] != previous["credential_version"]
         ):
             raise HTTPException(409, "分享已变更，请重新打开设置")
-        if enabled:
-            _device(conn, gid, did, True)
-        revoke = bool(row["enabled"]) != enabled
+        _device(conn, gid, did, True)
+        revoke = not row["enabled"]
         conn.execute(
             """UPDATE device_share SET enabled=?,can_wake=?,can_shutdown=?,
             credential_version=credential_version+?,updated_at=? WHERE id=?""",
             (
-                int(enabled),
+                1,
                 int(can_wake),
                 int(can_shutdown),
                 int(revoke),
@@ -701,10 +694,10 @@ async def share_settings(
         if revoke:
             conn.execute("DELETE FROM share_session WHERE share_id=?", (row["id"],))
         _audit(conn, gid, did, "permissions")
-        if bool(row["enabled"]) != enabled:
-            _audit(conn, gid, did, "enabled" if enabled else "disabled")
+        if revoke:
+            _audit(conn, gid, did, "enabled")
         result = _details(request, _manage_share(conn, gid, did), conn)
-    return {**result, "msg": "分享设置已保存" if enabled else "分享已停用"}
+    return {**result, "msg": "分享设置已保存"}
 
 
 @router.post("/api/gateway/{gid}/devices/{did}/share/delete")

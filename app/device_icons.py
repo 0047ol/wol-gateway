@@ -171,12 +171,6 @@ def device_icon(device, service_detected=False):
             kind = "desktop"
         elif PHONE_HINT.search(name) or "安卓" in name:
             kind = "phone"
-    if (
-        kind == "lan"
-        and not other_type
-        and (service_detected or device.get("pc_service_bound"))
-    ):
-        kind = "desktop"
     override = device.get("type_override", "")
     if override in ICONS and override != "windows":
         kind = override
@@ -194,16 +188,13 @@ def device_icon(device, service_detected=False):
     if logo:
         kind = brand
         path = ICONS["windows"][1] if brand == "windows" else LOGO_PATHS[brand]
-    # An otherwise unidentified device with this Windows-only service is a PC.
     if (
-        device_type in {"desktop", "laptop"}
-        and device.get("pc_service_bound")
-        and not device.get("pc_service_ignored")
+        device_type == "lan"
+        and not override
+        and not other_type
+        and (service_detected or device.get("pc_service_bound"))
     ):
-        kind = "windows"
-        label, path = ICONS[kind]
-        brand_label = ""
-        logo = True
+        device_type = "desktop"
     return {
         "device_type": device_type,
         "power_capable": device_type in {"desktop", "laptop"},
