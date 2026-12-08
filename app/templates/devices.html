@@ -477,7 +477,7 @@
                 data-no-icon
                 hidden>删除</button>
         <div class="share-primary-action">
-          <button id="share-pause" type="button" class="danger" data-no-icon hidden>停用分享</button>
+          <button id="share-pause" type="button" class="danger" data-no-icon hidden>停用</button>
           <button id="share-manager-save" type="submit" data-no-icon hidden>生成分享</button>
         </div>
       </div>
@@ -1235,7 +1235,7 @@
 
       function updateShareEnabledState(enabled) {
         const status = shareManagerNode('share-enabled-state');
-        status.textContent = t(!enabled ? '已禁用' : managingShare.can_wake || managingShare.can_shutdown ? '已启用' : '仅预览');
+        status.textContent = t(!enabled ? '已停用' : managingShare.can_wake || managingShare.can_shutdown ? '已启用' : '仅预览');
         status.dataset.enabled = String(Boolean(enabled));
       }
 
