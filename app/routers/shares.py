@@ -663,6 +663,7 @@ async def share_settings(
     can_wake: bool = Form(...),
     can_shutdown: bool = Form(...),
     password: str | None = Form(None),
+    permissions_only: bool = Form(False),
 ):
     _require_admin(request, True)
     with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
@@ -678,23 +679,23 @@ async def share_settings(
         ):
             raise HTTPException(409, "分享已变更，请重新打开设置")
         _device(conn, gid, did, True)
-        revoke = not row["enabled"]
+        enable = not permissions_only and not row["enabled"]
         conn.execute(
             """UPDATE device_share SET enabled=?,can_wake=?,can_shutdown=?,
             credential_version=credential_version+?,updated_at=? WHERE id=?""",
             (
-                1,
+                int(row["enabled"] or enable),
                 int(can_wake),
                 int(can_shutdown),
-                int(revoke),
+                int(enable),
                 time.time(),
                 row["id"],
             ),
         )
-        if revoke:
+        if enable:
             conn.execute("DELETE FROM share_session WHERE share_id=?", (row["id"],))
         _audit(conn, gid, did, "permissions")
-        if revoke:
+        if enable:
             _audit(conn, gid, did, "enabled")
         result = _details(request, _manage_share(conn, gid, did), conn)
     return {**result, "msg": "分享设置已保存"}

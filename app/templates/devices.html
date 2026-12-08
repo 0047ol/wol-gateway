@@ -476,8 +476,8 @@
                 class="share-delete-action"
                 data-no-icon
                 hidden>删除</button>
-        <button id="share-pause" type="button" class="share-delete-action" data-no-icon hidden>停用分享</button>
         <div class="share-primary-action">
+          <button id="share-pause" type="button" class="danger" data-no-icon hidden>停用分享</button>
           <button id="share-manager-save" type="submit" data-no-icon hidden>生成分享</button>
         </div>
       </div>
@@ -1148,11 +1148,10 @@
         const configurable = managingShare?.can_configure !== false && window.deviceGatewayOnline && window.deviceGatewayCanManage && !window.deviceGatewayDeleting;
         const exists = Boolean(managingShare?.exists);
         const enabled = exists && Boolean(managingShare.enabled);
-        const changes = shareManagerChanges();
         const save = shareManagerNode('share-manager-save');
-        save.disabled = blocked || !configurable || (enabled && !changes.dirty);
-        save.hidden = !shareManagerLoaded;
-        save.textContent = t(!exists ? '生成分享' : enabled ? '保存' : '启用');
+        save.disabled = blocked || !configurable || enabled;
+        save.hidden = !shareManagerLoaded || enabled;
+        save.textContent = t(!exists ? '生成分享' : '启用');
         const pause = shareManagerNode('share-pause');
         pause.hidden = !shareManagerLoaded || !enabled;
         pause.disabled = blocked || !enabled;
@@ -1350,13 +1349,12 @@
         }
       }
 
-      async function saveDeviceShare(event) {
+      async function saveDeviceShare(event, permissionsOnly = false) {
         event?.preventDefault();
         if (!managingShareDeviceId || shareManagerBusy || !shareManagerLoaded) return;
         const canWake = shareManagerNode('share-can-wake').checked;
         const canShutdown = shareManagerNode('share-can-shutdown').checked;
-        const changes = shareManagerChanges();
-        if (managingShare?.enabled && !changes.dirty) return;
+        if (permissionsOnly ? !shareManagerChanges().dirty : managingShare?.enabled) return;
         if (managingShare?.can_configure === false) return;
         setShareManagerError('');
         await runShareManagerAction(async (id, current) => {
@@ -1367,10 +1365,17 @@
             can_wake: canWake ? '1' : '0',
             can_shutdown: canShutdown ? '1' : '0'
           });
-          const data = await shareRequest(url, {
-            method: 'POST',
-            body
-          });
+          if (permissionsOnly) body.set('permissions_only', '1');
+          let data;
+          try {
+            data = await shareRequest(url, {method: 'POST', body});
+          } catch (error) {
+            if (current() && permissionsOnly) {
+              shareManagerNode('share-can-wake').checked = managingShare.can_wake;
+              shareManagerNode('share-can-shutdown').checked = managingShare.can_shutdown;
+            }
+            throw error;
+          }
           updateShareRowState(true, id);
           if (!current()) return;
           managingShare = {
@@ -1476,7 +1481,7 @@
         shareManagerNode('device-share-credentials').hidden = true;
       });
 
-      shareManagerNode('device-share-permissions')?.addEventListener('change', syncShareManagerControls);
+      shareManagerNode('device-share-permissions')?.addEventListener('change', event => saveDeviceShare(event, true));
       shareManagerNode('device-share-form')?.addEventListener('submit', saveDeviceShare);
       shareManagerNode('share-manager-close')?.addEventListener('click', () => closeDialog('device-share-dialog'));
       shareManagerNode('share-password-reset')?.addEventListener('click', resetSharePassword);
@@ -1874,8 +1879,10 @@
           if (shareManagerLoaded && !shareManagerBusy && shareManagerNode('device-share-dialog').open) {
             const current = list.find(row => String(row.id) === managingShareDeviceId);
             if (current && (current.share_revision || '') !== (managingShare?.revision || '')) {
+              const previous = managingShare;
+              const revision = shareManagerRevision;
               const view = await shareRequest(`/api/gateway/${window.deviceGatewayId}/devices/${managingShareDeviceId}/share`);
-              if (!shareManagerBusy && shareManagerNode('device-share-dialog').open && !shareManagerChanges().dirty) {
+              if (revision === shareManagerRevision && previous === managingShare && !shareManagerBusy && shareManagerNode('device-share-dialog').open && !shareManagerChanges().dirty) {
                 managingShare = view;
                 updateShareCredentials(view);
                 setShareDeviceInfo(view.device);
