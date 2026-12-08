@@ -37,7 +37,7 @@ class PCRegistry:
             if not command:
                 return None
             status = command["status"]
-            if time.monotonic() - command["sent_at"] > 35 and status in (
+            if time.monotonic() - command["sent_at"] > (50 if status == "accepted" else 35) and status in (
                 "pending",
                 "accepted",
             ):
@@ -45,6 +45,7 @@ class PCRegistry:
             messages = {
                 "pending": "关机指令已发送，等待电脑确认接收",
                 "accepted": "电脑已接收关机指令，等待系统执行结果",
+                "cancelled": "已在电脑上取消关机",
                 "submitted": "电脑已提交关机请求，请等待电脑离线",
                 "failed": "电脑执行关机失败，请查看电脑端诊断日志",
                 "rejected": "电脑拒绝关机指令，请检查电脑系统时间或诊断日志",
@@ -79,7 +80,7 @@ class PCRegistry:
                 status = value.get("status")
                 allowed = {
                     "pending": {"accepted", "rejected"},
-                    "accepted": {"submitted", "failed"},
+                    "accepted": {"submitted", "failed", "cancelled"},
                 }
                 if status not in allowed.get(command["status"], set()):
                     return True

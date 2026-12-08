@@ -165,10 +165,10 @@ WolPage.mount(({
       for (const [id, commandId] of watchedCommands) {
         const command = states[id]?.command;
         if (!command || command.id !== commandId) continue;
-        if (['submitted', 'failed', 'rejected', 'unconfirmed', 'uncertain'].includes(command.status)) {
+        if (['submitted', 'cancelled', 'failed', 'rejected', 'unconfirmed', 'uncertain'].includes(command.status)) {
           showToast(command.message + (Number.isInteger(command.exit_code) ? ' (' + command.exit_code + ')' : ''), {
             success: command.status === 'submitted',
-            error: command.status !== 'submitted',
+            error: !['submitted', 'cancelled'].includes(command.status),
             duration: 8000
           });
           watchedCommands.delete(id);

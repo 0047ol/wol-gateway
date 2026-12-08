@@ -1022,6 +1022,7 @@
     '确定要关闭这台电脑吗？未保存的数据可能丢失。': 'Shut down this computer? Unsaved work may be lost.',
     '请求失败，请稍后重试': 'Request failed. Please try again later.',
     '操作已完成': 'Action completed',
+    '已在电脑上取消关机': 'Shutdown was cancelled on the computer.',
     '操作已提交': 'Action submitted',
     '状态尚未确认，请稍后刷新': 'Status not confirmed. Refresh again later.',
     '状态读取失败，请刷新后重试': 'Unable to read status. Refresh to try again.',

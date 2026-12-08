@@ -14,7 +14,7 @@ from fastapi.responses import Response
 router = APIRouter()
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE_VERSION = "0.8.9"
-PC_VERSION = "1.3.2"
+PC_VERSION = "1.3.3"
 
 # Explicit runtime source list: stale or privately added server files are excluded.
 WEBSITE_FILES = (

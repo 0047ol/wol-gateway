@@ -18,8 +18,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.3.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.3.0")]
 [assembly: System.Reflection.AssemblyTitle("WOL关机服务")]
 [assembly: System.Reflection.AssemblyProduct("WOL关机服务")]
 [assembly: System.Reflection.AssemblyDescription("WOL关机服务")]
@@ -204,6 +204,34 @@ namespace WolPC {
                 .Select(a => a.Address.ToString()).FirstOrDefault() ?? "0.0.0.0";
             return new JavaScriptSerializer().Serialize(new {name=Environment.MachineName, ip=ip, mac=config.Mac, session=session, state=state, version=Maintenance.Version});
         }
+        readonly System.Collections.Concurrent.ConcurrentQueue<string> outcomes = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        int shutdownPending;
+        void BeginShutdown(string id, string session) {
+            if(Interlocked.CompareExchange(ref shutdownPending,1,0) != 0) {
+                outcomes.Enqueue(new JavaScriptSerializer().Serialize(new {id=id,session=session,status="failed"}));
+                return;
+            }
+            int deadline = unchecked(Environment.TickCount + ShutdownConfirmation.Delay);
+            Task.Factory.StartNew(delegate {
+                string status = "failed";
+                int? code = null;
+                try {
+                    if(!ShutdownConfirmation.WaitForDecision(deadline,stop)) status = "cancelled";
+                    else if(!stop.WaitOne(0)) {
+                        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"shutdown.exe"),"/s /t 0") { UseShellExecute=false, CreateNoWindow=true };
+                        using(var process = Process.Start(info)) {
+                            if(process.WaitForExit(10000)) code = process.ExitCode;
+                            status = ShutdownResult.Classify(code.HasValue,code.GetValueOrDefault(-1));
+                        }
+                    }
+                } catch(Exception error) { LocalLog.Write("shutdown_exception type=" + error.GetType().Name); }
+                finally {
+                    LocalLog.Write("shutdown_" + status);
+                    outcomes.Enqueue(new JavaScriptSerializer().Serialize(new {id=id,session=session,status=status,exit_code=code}));
+                    Interlocked.Exchange(ref shutdownPending,0);
+                }
+            });
+        }
         void ConnectAndRun() {
             subscribedThisAttempt = false;
             connectionPhase = "connect";
@@ -249,6 +277,11 @@ namespace WolPC {
             Task<Tuple<int,byte[]>> readTask = null;
             try {
                 while(!stop.WaitOne(0)) {
+                    string outcome;
+                    while(subscribed && outcomes.TryPeek(out outcome)) {
+                        Publish(root + "/ack",outcome,false);
+                        outcomes.TryDequeue(out outcome);
+                    }
                     if(pingDeadline != 0 && clock.ElapsedMilliseconds >= pingDeadline) throw new IOException("MQTT PINGRESP timed out");
                     if(subscribed && pingDeadline == 0 && clock.ElapsedMilliseconds >= heartbeatAt) {
                         Publish(root + "/status", Status(session,"online"),true);
@@ -298,18 +331,7 @@ namespace WolPC {
                         LocalLog.Write("command_accepted");
                         Publish(root + "/ack", new JavaScriptSerializer().Serialize(new {id=id, session=session, status="accepted"}), false);
                         if (!allowShutdown) { Publish(root + "/ack", new JavaScriptSerializer().Serialize(new {id=id, session=session, status="dry_run"}), false); continue; }
-                        try {
-                            using(var process=Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "shutdown.exe"), "/s /t 0") {UseShellExecute=false, CreateNoWindow=true})) {
-                                bool exited=process.WaitForExit(10000);
-                                int exitCode=exited ? process.ExitCode : -1;
-                                string outcome=ShutdownResult.Classify(exited,exitCode);
-                                LocalLog.Write("shutdown_"+outcome+" exit_code="+exitCode);
-                                Publish(root + "/ack", new JavaScriptSerializer().Serialize(new {id=id, session=session, status=outcome, exit_code=exitCode}), false);
-                            }
-                        } catch (Exception error) {
-                            LocalLog.Write("shutdown_exception type="+error.GetType().Name+" hresult="+error.HResult);
-                            try { Publish(root + "/ack", new JavaScriptSerializer().Serialize(new {id=id, session=session, status="failed"}), false); } catch {}
-                        }
+                        BeginShutdown(id, session);
                     }
                 }
             } finally {
@@ -453,6 +475,10 @@ namespace WolPC {
             if(!Installer.RuntimeReady()) {
                 if(Environment.UserInteractive) MessageBox.Show("请先安装 .NET Framework 4.8，再运行WOL关机服务。","WOL关机服务",MessageBoxButtons.OK,MessageBoxIcon.Information);
                 return 3;
+            }
+            if(args.Length == 2 && args[0] == "--shutdown-prompt") {
+                int deadline;
+                return Environment.UserInteractive && Int32.TryParse(args[1],out deadline) ? ShutdownConfirmation.Show(deadline) : 0;
             }
             int operation=Installer.Handle(args); if(operation>=0) return operation;
             if(args.Length==1 && args[0]=="--tray-host" && Environment.UserInteractive) { Desktop.Run(); return 0; }

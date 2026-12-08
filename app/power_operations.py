@@ -29,7 +29,9 @@ def operation_view(conn, row, gateway):
         log = conn.execute(
             "SELECT status FROM cmd_log WHERE cmd_id=?", (value["command_id"],)
         ).fetchone()
-        if value["status"] == "waiting" and evidence["status"] == (
+        if command and command["id"] == value["command_id"] and command["status"] == "cancelled":
+            status, message = "cancelled", command["message"]
+        elif value["status"] == "waiting" and evidence["status"] == (
             "online" if value["action"] == "wake" else "offline"
         ):
             status, message = "completed", (

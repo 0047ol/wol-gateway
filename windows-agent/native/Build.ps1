@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $compiler)) {
 $out = Join-Path $PSScriptRoot 'build'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $exe = Join-Path $out $executableName
-& $compiler /nologo /optimize+ /target:winexe /platform:anycpu "/out:$exe" /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Security.dll /reference:System.Management.dll ("/resource:" + (Join-Path $PSScriptRoot 'enroll_ca.pem') + ",WolPC.enroll_ca.pem") (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'Maintenance.cs') (Join-Path $PSScriptRoot 'Platform.cs') (Join-Path $PSScriptRoot 'Installer.cs') (Join-Path $PSScriptRoot 'Desktop.cs')
+& $compiler /nologo /optimize+ /target:winexe /platform:anycpu "/out:$exe" /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Security.dll /reference:System.Management.dll ("/resource:" + (Join-Path $PSScriptRoot 'enroll_ca.pem') + ",WolPC.enroll_ca.pem") (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'Maintenance.cs') (Join-Path $PSScriptRoot 'Platform.cs') (Join-Path $PSScriptRoot 'Installer.cs') (Join-Path $PSScriptRoot 'Desktop.cs') (Join-Path $PSScriptRoot 'ShutdownConfirmation.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'WolPCService.exe.config') -Destination ($exe + '.config') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'enroll_ca.pem') -Destination $out -Force
