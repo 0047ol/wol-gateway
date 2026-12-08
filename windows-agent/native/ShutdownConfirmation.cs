@@ -11,11 +11,11 @@ using System.Windows.Forms;
 namespace WolPC {
     // The service owns the deadline. A user process can only answer its own prompt.
     internal static class ShutdownConfirmation {
-        internal const int Cancel = 43101, Now = 43102, Delay = 30000;
+        internal const int Cancel = 43101, Now = 43102, MaxSeconds = 600;
         internal static int Remaining(int deadline) { return unchecked(deadline - Environment.TickCount); }
 
         internal static int Show(int deadline) {
-            if(Remaining(deadline) <= 0 || Remaining(deadline) > Delay) return 0;
+            if(Remaining(deadline) <= 0 || Remaining(deadline) > MaxSeconds * 1000) return 0;
             Application.EnableVisualStyles();
             using(var form = new Form())
             using(var timer = new System.Windows.Forms.Timer()) {

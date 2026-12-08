@@ -16,7 +16,7 @@ namespace WolPC {
     // Session 0 owns credentials and installation. The user-session tray only
     // reads sanitized state. Unlink additionally requires an elevated local caller.
     public sealed class Maintenance {
-        public const string Version = "1.3.3";
+        public const string Version = "1.3.4";
         const string Endpoint = "https://YOUR_SERVER_HOST:8443";
         public const string PipeName = "WolPCService.Tray.v1";
         readonly string pipeName=PipeName;

@@ -18,8 +18,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.3.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.4.0")]
 [assembly: System.Reflection.AssemblyTitle("WOL关机服务")]
 [assembly: System.Reflection.AssemblyProduct("WOL关机服务")]
 [assembly: System.Reflection.AssemblyDescription("WOL关机服务")]
@@ -49,6 +49,38 @@ namespace WolPC {
 
     public static class ShutdownResult {
         public static string Classify(bool exited, int exitCode) { return exited && exitCode == 0 ? "submitted" : "failed"; }
+    }
+
+    // Human-editable preferences live separately from the enrollment credentials.
+    internal static class ShutdownSettings {
+        internal const int DefaultSeconds = 30;
+        internal static string FileName { get { return Path.Combine(Config.Folder, "settings.json"); } }
+
+        internal static void EnsureFile() {
+            if(File.Exists(FileName)) return;
+            try {
+                using(var file = new FileStream(FileName, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using(var writer = new StreamWriter(file))
+                    writer.WriteLine("{\"shutdown_delay_seconds\": " + DefaultSeconds + "}");
+            } catch(IOException) { } catch(UnauthorizedAccessException) { }
+        }
+
+        internal static int ReadSeconds() {
+            try {
+                var json = new JavaScriptSerializer { MaxJsonLength = 8192 };
+                using(var reader = File.OpenText(FileName)) {
+                    if(reader.BaseStream.Length > 8192) return DefaultSeconds;
+                    var settings = json.DeserializeObject(reader.ReadToEnd()) as Dictionary<string,object>;
+                    object value;
+                    if(settings != null && settings.TryGetValue("shutdown_delay_seconds", out value) && value is int) {
+                        int seconds = (int)value;
+                        if(seconds >= 1 && seconds <= ShutdownConfirmation.MaxSeconds) return seconds;
+                    }
+                }
+            } catch(IOException) { } catch(UnauthorizedAccessException) { }
+              catch(ArgumentException) { } catch(InvalidOperationException) { }
+            return DefaultSeconds;
+        }
     }
 
     public sealed class Config {
@@ -206,12 +238,12 @@ namespace WolPC {
         }
         readonly System.Collections.Concurrent.ConcurrentQueue<string> outcomes = new System.Collections.Concurrent.ConcurrentQueue<string>();
         int shutdownPending;
-        void BeginShutdown(string id, string session) {
+        void BeginShutdown(string id, string session, int seconds) {
             if(Interlocked.CompareExchange(ref shutdownPending,1,0) != 0) {
                 outcomes.Enqueue(new JavaScriptSerializer().Serialize(new {id=id,session=session,status="failed"}));
                 return;
             }
-            int deadline = unchecked(Environment.TickCount + ShutdownConfirmation.Delay);
+            int deadline = unchecked(Environment.TickCount + seconds * 1000);
             Task.Factory.StartNew(delegate {
                 string status = "failed";
                 int? code = null;
@@ -328,10 +360,11 @@ namespace WolPC {
                             if(commands.RejectionReason=="clock_or_expired") Publish(root + "/ack",new JavaScriptSerializer().Serialize(new {id=id,session=session,status="rejected",reason="clock_or_expired"}),false);
                             continue;
                         }
-                        LocalLog.Write("command_accepted");
-                        Publish(root + "/ack", new JavaScriptSerializer().Serialize(new {id=id, session=session, status="accepted"}), false);
+                        int seconds = ShutdownSettings.ReadSeconds();
+                        LocalLog.Write("command_accepted delay_seconds=" + seconds);
+                        Publish(root + "/ack", new JavaScriptSerializer().Serialize(new {id=id, session=session, status="accepted", delay_seconds=seconds}), false);
                         if (!allowShutdown) { Publish(root + "/ack", new JavaScriptSerializer().Serialize(new {id=id, session=session, status="dry_run"}), false); continue; }
-                        BeginShutdown(id, session);
+                        BeginShutdown(id, session, seconds);
                     }
                 }
             } finally {
@@ -374,6 +407,7 @@ namespace WolPC {
         public PCService() { ServiceName="WolPCService"; CanStop=true; AutoLog=false; }
         protected override void OnStart(string[] args) {
             Platform.SecureDirectory(Config.Folder,false);
+            ShutdownSettings.EnsureFile();
             LocalLog.Write("service_start version="+Maintenance.Version);
             maintenance=new Maintenance(); maintenance.Start();
             worker = new Thread(() => {

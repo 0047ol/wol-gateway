@@ -37,10 +37,8 @@ class PCRegistry:
             if not command:
                 return None
             status = command["status"]
-            if time.monotonic() - command["sent_at"] > (50 if status == "accepted" else 35) and status in (
-                "pending",
-                "accepted",
-            ):
+            deadline = command.get("decision_deadline", command["sent_at"] + 35)
+            if status in {"pending", "accepted"} and time.monotonic() > deadline:
                 status = "unconfirmed"
             messages = {
                 "pending": "关机指令已发送，等待电脑确认接收",
@@ -75,7 +73,8 @@ class PCRegistry:
                     or value.get("session") != command["session"]
                 ):
                     return True
-                if time.monotonic() - command["sent_at"] > 60:
+                received = time.monotonic()
+                if received > command.get("decision_deadline", command["sent_at"] + 50) + 10:
                     return True
                 status = value.get("status")
                 allowed = {
@@ -84,6 +83,13 @@ class PCRegistry:
                 }
                 if status not in allowed.get(command["status"], set()):
                     return True
+                hold_until = None
+                if status == "accepted":
+                    seconds = value.get("delay_seconds", 30)
+                    if type(seconds) is not int or not 1 <= seconds <= 600:
+                        seconds = 30
+                    command["decision_deadline"] = received + seconds + 20
+                    hold_until = time.time() + seconds + 60
                 command["status"] = status
                 code = value.get("exit_code")
                 command["exit_code"] = (
@@ -91,6 +97,14 @@ class PCRegistry:
                     if type(code) is int and -2147483648 <= code <= 2147483647
                     else None
                 )
+            if hold_until is not None:
+                # Never take the DB lock while holding the registry lock.
+                with db() as conn:
+                    conn.execute(
+                        "UPDATE device_power_operation SET expires_at=? WHERE command_id=? "
+                        "AND status IN ('sending','waiting') AND expires_at<?",
+                        (hold_until, value["id"], hold_until),
+                    )
         except (ValueError, TypeError, AttributeError):
             pass
         return True

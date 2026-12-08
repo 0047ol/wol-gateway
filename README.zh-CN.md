@@ -66,6 +66,8 @@
     node --test tests/portal_flow.test.cjs tests/gateway_pairing.test.cjs
     C:\Python315\python.exe firmware/build.py
 
+WOL关机服务从 1.3.4 起在启动时创建 `%ProgramData%\WolPCService\settings.json`。用管理员权限编辑 `shutdown_delay_seconds`，可填 1 到 600 的整数，默认 30。每个新关机请求读取一次，已开始的倒计时按原时间结束。
+
 Windows 服务可使用 `windows-agent/native/Build.ps1` 构建。硬件刷写、服务安装、关机及远程部署需在目标环境单独验证。
 
 ## 许可证

@@ -311,6 +311,11 @@ async def _execute_shutdown(request: Request, gid: int, did: int, force: bool = 
                 (stamp, "发送结果未确认，请检查电脑；不会自动重发", topic),
             )
             command_id = uuid.uuid4().hex
+            # Associate the reservation before publishing: a fast PC can ACK immediately.
+            conn.execute(
+                "UPDATE device_power_operation SET command_id=? WHERE device_id=? AND status='sending'",
+                (command_id, did),
+            )
             pc_registry.track_command(pc["mac"], command_id, pc["session"])
             payload = json.dumps(
                 {

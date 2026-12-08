@@ -66,6 +66,8 @@ The local debugging, build, and packaging tools use Python 3.15.2; firmware buil
     node --test tests/portal_flow.test.cjs tests/gateway_pairing.test.cjs
     C:\Python315\python.exe firmware/build.py
 
+Starting with version 1.3.4, the Windows service creates `%ProgramData%\WolPCService\settings.json` on startup. Edit `shutdown_delay_seconds` as an administrator to set a delay of 1 to 600 seconds (default 30). Each shutdown request reads the current setting and keeps that deadline.
+
 Build the Windows service with `windows-agent/native/Build.ps1`. Verify hardware flashing, service installation, shutdown, and remote deployment separately in their target environments.
 
 ## License
