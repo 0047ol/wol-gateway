@@ -369,7 +369,7 @@ async def share_login(
     session_token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     if preview_login:
         session_token = "view." + session_token
-    with db() as conn:
+    with db() as conn, atomic(conn):
         current = _share(conn, token)
         if (not current or current["credential_version"] != share["credential_version"]
                 or _credential_version(current, preview_login) != _credential_version(share, preview_login)):
@@ -396,6 +396,17 @@ async def share_login(
                 stamp,
             ),
         )
+        conn.execute(
+            "INSERT INTO share_login_history(share_id,logged_at,role,ip,ua) VALUES (?,?,?,?,?)",
+            (current["id"], now(), "preview" if preview_login else "control",
+             address[:64], request.headers.get("user-agent", "")[:2048]),
+        )
+        cutoff = conn.execute(
+            "SELECT id FROM share_login_history WHERE share_id=? ORDER BY id DESC LIMIT 1 OFFSET 50",
+            (current["id"],),
+        ).fetchone()
+        if cutoff:
+            conn.execute("DELETE FROM share_login_history WHERE share_id=? AND id<=?", (current["id"], cutoff[0]))
         conn.execute(
             "DELETE FROM share_login_attempt WHERE share_id=? AND address=?",
             (share["id"], address),
@@ -473,6 +484,20 @@ async def share_power(request: Request, token: str, action: str = Form(...)):
     if action == "wake":
         return await execute_wake(gid, str(did))
     return await execute_shutdown(request, gid, did, False)
+
+
+@router.get("/api/gateway/{gid}/devices/{did}/share/history")
+async def share_login_history(request: Request, gid: GatewayId, did: int):
+    _require_admin(request)
+    with db() as conn:
+        if not can_access_gateway(conn, gid, session_for(request)):
+            raise HTTPException(404, "网关不存在")
+        share = _manage_share(conn, gid, did)
+        rows = conn.execute(
+            "SELECT logged_at,role,ip,ua FROM share_login_history WHERE share_id=? ORDER BY id DESC LIMIT 50",
+            (share["id"],),
+        ).fetchall()
+    return JSONResponse({"ok": True, "items": [dict(r) for r in rows]}, headers=_headers())
 
 
 @router.get("/api/gateway/{gid}/devices/{did}/share")

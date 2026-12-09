@@ -67,6 +67,9 @@ TABLES = (
     `password_hash` VARCHAR(255) NOT NULL,
     `enabled` BIGINT NOT NULL DEFAULT 1,
     `session_version` BIGINT NOT NULL DEFAULT 1,
+    `last_login_ip` VARCHAR(64) NOT NULL DEFAULT '',
+    `password_changed_at` VARCHAR(32) NOT NULL DEFAULT '',
+    `last_login_at` VARCHAR(32) NOT NULL DEFAULT '',
     `permissions` VARCHAR(2048) NOT NULL DEFAULT '*',
     `created_at` VARCHAR(32) NOT NULL,
     `updated_at` VARCHAR(32) NOT NULL,
@@ -262,6 +265,16 @@ TABLES = (
     `created_at` DOUBLE NOT NULL,
     PRIMARY KEY (`token_hash`),
     KEY `ix_share_session_expires_at` (`expires_at`),
+    FOREIGN KEY (`share_id`) REFERENCES `device_share` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin""",
+    """CREATE TABLE IF NOT EXISTS `share_login_history` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `share_id` BIGINT NOT NULL,
+    `logged_at` VARCHAR(32) NOT NULL,
+    `role` VARCHAR(16) NOT NULL,
+    `ip` VARCHAR(64) NOT NULL,
+    `ua` TEXT NOT NULL,
+    KEY ix_share_history (`share_id`,`id`),
     FOREIGN KEY (`share_id`) REFERENCES `device_share` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin""",
     """CREATE TABLE IF NOT EXISTS `share_login_attempt` (

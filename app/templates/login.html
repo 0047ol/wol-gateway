@@ -46,7 +46,10 @@
           }
         });
         const result = await response.json();
-        if (response.ok && result.ok) location.assign(result.redirect);
+        if (response.ok && result.ok) {
+          try { sessionStorage.setItem('wol-login-notice', JSON.stringify(result.previous_login)); } catch (_) {}
+          location.assign(result.redirect);
+        }
         else showToast(result.msg || '登录失败，请重试', {
           error: true
         });

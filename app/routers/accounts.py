@@ -38,7 +38,7 @@ def users(conn):
     return [
         {**dict(r), "permissions": decode_permissions(r["permissions"])}
         for r in conn.execute(
-            """SELECT u.public_id,u.username,u.role,u.enabled,u.permissions,u.created_at,u.edit_revision AS revision,
+            """SELECT u.public_id,u.username,u.role,u.enabled,u.permissions,u.created_at,u.last_login_at,u.edit_revision AS revision,
         (SELECT COUNT(*) FROM gateway g WHERE g.owner_user_id=u.id) AS gateway_count,
         (SELECT COUNT(*) FROM sub_device d JOIN gateway g ON g.id=d.gateway_id WHERE g.owner_user_id=u.id) AS device_count,
         (SELECT COUNT(*) FROM device_share s JOIN sub_device d ON d.id=s.device_id JOIN gateway g ON g.id=d.gateway_id WHERE g.owner_user_id=u.id) AS share_count,
@@ -91,14 +91,15 @@ async def account_page(request: Request):
 async def account_details():
     value = actor()
     with db() as conn:
-        revision = conn.execute(
-            "SELECT edit_revision FROM app_user WHERE id=?", (value["user_id"],)
-        ).fetchone()[0]
+        row = conn.execute(
+            "SELECT edit_revision,password_changed_at FROM app_user WHERE id=?", (value["user_id"],)
+        ).fetchone()
     return {
         "ok": True,
         "account": {
             **{k: value[k] for k in ("public_id", "username", "display_name", "role")},
-            "revision": revision,
+            "revision": row["edit_revision"],
+            "password_changed_at": row["password_changed_at"],
         },
     }
 
@@ -149,8 +150,8 @@ async def update_account(
         try:
             with atomic(conn):
                 conn.execute(
-                    "UPDATE app_user SET username=?,display_name=?,password_hash=?,updated_at=? WHERE id=?",
-                    (username, display_name, encoded, now(), user["id"]),
+                    "UPDATE app_user SET username=?,display_name=?,password_hash=?,updated_at=?,password_changed_at=CASE WHEN ? THEN ? ELSE password_changed_at END WHERE id=?",
+                    (username, display_name, encoded, now(), int(bool(password)), now(), user["id"]),
                 )
                 if password and user["role"] == "admin":
                     path = Path(settings.ADMIN_AUTH_PATH)
@@ -191,7 +192,7 @@ async def users_page(request: Request, sort: str = "username", direction: str = 
     sort, direction = sort_options(
         sort,
         direction,
-        {"username", "gateway_count", "device_count", "share_count", "enabled"},
+        {"username", "gateway_count", "device_count", "share_count", "last_login_at", "enabled"},
         default="username",
     )
     return templates.TemplateResponse(
@@ -269,8 +270,8 @@ async def reset_user_password(
     with mutation(("user", uid)) as conn:
         user = find_user(conn, uid)
         conn.execute(
-            "UPDATE app_user SET password_hash=?,updated_at=? WHERE id=?",
-            (encoded, now(), user["id"]),
+            "UPDATE app_user SET password_hash=?,updated_at=?,password_changed_at=? WHERE id=?",
+            (encoded, now(), now(), user["id"]),
         )
         revoke_sessions(conn, user)
         audit(conn, "password_reset", uid)
@@ -293,8 +294,8 @@ async def edit_user(uid: str, username: str = Form(...), password: str = Form(""
         user = find_user(conn, uid)
         try:
             conn.execute(
-                "UPDATE app_user SET username=?,password_hash=?,updated_at=? WHERE id=?",
-                (username, encoded or user["password_hash"], now(), user["id"]),
+                "UPDATE app_user SET username=?,password_hash=?,updated_at=?,password_changed_at=CASE WHEN ? THEN ? ELSE password_changed_at END WHERE id=?",
+                (username, encoded or user["password_hash"], now(), int(bool(password)), now(), user["id"]),
             )
         except IntegrityError as error:
             raise HTTPException(409, "账号已存在") from error
@@ -420,8 +421,8 @@ async def bulk_users(
                 apply_user_permissions(conn, user, encoded_permissions)
             elif action == "password":
                 conn.execute(
-                    "UPDATE app_user SET password_hash=?,updated_at=? WHERE id=?",
-                    (hashes[index], now(), user["id"]),
+                    "UPDATE app_user SET password_hash=?,updated_at=?,password_changed_at=? WHERE id=?",
+                    (hashes[index], now(), now(), user["id"]),
                 )
                 revoke_sessions(conn, user)
                 audit(conn, "password_reset", user["public_id"])
@@ -486,6 +487,10 @@ def apply_gateway_assignments(conn, gateways, target, owner):
                 raise HTTPException(
                     409, "存在跨用户同MAC的关机服务，请先解除关联再分配"
                 )
+        conn.execute(
+            "DELETE FROM share_login_history WHERE share_id IN (SELECT s.id FROM device_share s JOIN sub_device d ON d.id=s.device_id WHERE d.gateway_id=?)",
+            (gid,),
+        )
         # Existing guests must not retain control after an ownership change.
         conn.execute(
             "UPDATE device_share SET enabled=0,credential_version=credential_version+1 WHERE device_id IN (SELECT id FROM sub_device WHERE gateway_id=?)",

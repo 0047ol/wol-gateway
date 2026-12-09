@@ -111,6 +111,7 @@ WolPage.mount(({
       row.insertCell().textContent = user.gateway_count;
       row.insertCell().textContent = user.device_count;
       row.insertCell().textContent = user.share_count;
+      row.insertCell().textContent = user.last_login_at || '—';
       const actions = document.createElement('div');
       actions.className = 'row-actions user-row-actions';
       const toggle = control(user.enabled ? 'disable' : 'enable', user.enabled ? '禁用用户' : '启用用户');
@@ -127,7 +128,7 @@ WolPage.mount(({
     if (!rows.length) {
       const row = document.createElement('tr'),
         cell = row.insertCell();
-      cell.colSpan = 6;
+      cell.colSpan = 7;
       cell.className = 'scan-empty';
       cell.textContent = t(search.value.trim() || filter.value !== 'all' ? '没有符合条件的用户' : '暂无用户，点击加号创建。');
       rows.push(row);
@@ -154,7 +155,7 @@ WolPage.mount(({
           oldCheck.checked = nextCheck.checked;
           oldCheck.disabled = nextCheck.disabled;
         }
-        for (let cell = 1; cell < 5; cell++) {
+        for (let cell = 1; cell < next.cells.length - 1; cell++) {
           if (current.cells[cell].innerHTML !== next.cells[cell].innerHTML) current.cells[cell].replaceChildren(...next.cells[cell].childNodes);
         }
         const buttons = current.querySelectorAll('[data-action]');
@@ -202,7 +203,7 @@ WolPage.mount(({
         const row = document.createElement('tr'),
           cell = row.insertCell(),
           retry = document.createElement('button');
-        cell.colSpan = 6;
+        cell.colSpan = 7;
         cell.className = 'scan-empty';
         retry.type = 'button';
         retry.className = 'gray';

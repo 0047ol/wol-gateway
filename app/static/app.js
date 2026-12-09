@@ -92,6 +92,8 @@ async function openAccountPassword() {
   const form = document.getElementById('account-password-form');
   if (!form || form.dataset.saving) return;
   form.reset();
+  const history = document.getElementById('account-password-history');
+  history.hidden = true;
   openDialog('account-password-dialog');
   const submit = form.querySelector('[type=submit]');
   submit.disabled = true;
@@ -102,6 +104,8 @@ async function openAccountPassword() {
     const data = await response.json();
     if (!response.ok || !data.account) throw new Error(data.msg || '账号读取失败');
     const dialog = document.getElementById('account-password-dialog');
+    history.lastElementChild.textContent = data.account.password_changed_at || (window.t?.('暂无记录') || '暂无记录');
+    history.hidden = false;
     dialog.dataset.syncKeys = 'user:' + data.account.public_id;
     window.WolSync.freeze(dialog);
     submit.disabled = false;
@@ -593,18 +597,31 @@ function showToast(message, options = {}) {
         toast.style.animation = 'none';
         region.append(toast);
         void animateControl(toast, true, 'toast');
-        timers.push(setTimeout(() => {
+        const dismiss = () => {
+          if (toast.classList.contains('toast-leaving')) return;
+          timers.forEach(clearTimeout);
           toast.classList.add('toast-leaving');
           void animateControl(toast, false, 'toast').then(() => {
             toast.remove();
             region._active.delete(toast);
             region._drain();
           });
-        }, item.duration));
+        };
+        if (item.dismissible) {
+          const close = document.createElement('button');
+          close.type = 'button';
+          close.className = 'toast-dismiss';
+          close.textContent = '×';
+          close.setAttribute('aria-label', t('关闭'));
+          close.addEventListener('click', dismiss);
+          toast.append(close);
+        }
+        timers.push(setTimeout(dismiss, item.duration));
       }
     };
   }
   region._pending.push({
+    dismissible: Boolean(options.dismissible),
     message: String(message || '操作完成'),
     error: options.error,
     success: options.success,
@@ -1198,6 +1215,19 @@ window.removeTableRow = function removeTableRow(row) {
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (document.getElementById('account-password-dialog')) {
+    try {
+      const raw = sessionStorage.getItem('wol-login-notice');
+      sessionStorage.removeItem('wol-login-notice');
+      if (raw !== null) {
+        const prior = JSON.parse(raw);
+        const tr = text => window.t?.(text) || text;
+        const text = prior?.time ? `${tr('上次登录')} · ${prior.time} · IP ${prior.ip || '—'}` : tr('已登录，暂无上次登录记录');
+        showToast(text, {duration: 8000, dismissible: true});
+      }
+    } catch (_) {}
+  }
+
   document.querySelectorAll('[data-toast-error]').forEach(node => showToast(node.dataset.toastError, {
     error: true
   }));

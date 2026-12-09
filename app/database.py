@@ -272,6 +272,12 @@ def init_db():
                 expires_at REAL NOT NULL,
                 created_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS share_login_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                share_id INTEGER NOT NULL REFERENCES device_share(id) ON DELETE CASCADE,
+                logged_at TEXT NOT NULL, role TEXT NOT NULL, ip TEXT NOT NULL, ua TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_share_history ON share_login_history(share_id,id);
             CREATE TABLE IF NOT EXISTS share_login_attempt (
                 share_id INTEGER NOT NULL REFERENCES device_share(id) ON DELETE CASCADE,
                 address TEXT NOT NULL,
@@ -438,6 +444,11 @@ def _init_user_ownership(conn):
             "CREATE UNIQUE INDEX IF NOT EXISTS one_admin ON app_user(role) WHERE role='admin'"
         )
         user_columns = {r["name"] for r in conn.execute("PRAGMA table_info(app_user)")}
+        for name in ("last_login_ip", "password_changed_at"):
+            if name not in user_columns:
+                conn.execute(f"ALTER TABLE app_user ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+        if "last_login_at" not in user_columns:
+            conn.execute("ALTER TABLE app_user ADD COLUMN last_login_at TEXT NOT NULL DEFAULT ''")
         if "permissions" not in user_columns:
             conn.execute(
                 "ALTER TABLE app_user ADD COLUMN permissions TEXT NOT NULL DEFAULT '*'"

@@ -18,7 +18,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import settings
 from .database import db
-from .database import now
+from .database import atomic, now
 from .access import actor_context, require_pairing_access
 from .concurrency import request_versions, parse_versions
 from .permissions import (
@@ -417,7 +417,13 @@ async def login_post(
         else f"u:{account['id']}:{account['session_version']}"
     )
     token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-    with db() as conn:
+    with db() as conn, atomic(conn):
+        user_id = admin["id"] if admin_login else account["id"]
+        row = conn.execute("SELECT last_login_at,last_login_ip,password_hash,session_version FROM app_user WHERE id=?", (user_id,)).fetchone()
+        if not row or row["password_hash"] != encoded or (not admin_login and row["session_version"] != account["session_version"]):
+            return login_page(request, next, "账号已变更，请重新登录", 401)
+        previous_login = {"time": row["last_login_at"], "ip": row["last_login_ip"]} if row["last_login_at"] else None
+        conn.execute("UPDATE app_user SET last_login_at=?,last_login_ip=? WHERE id=?", (now(), address[:64], user_id))
         conn.execute("DELETE FROM login_attempt WHERE address=?", (address,))
         conn.execute("DELETE FROM admin_session WHERE expires_at<=?", (stamp,))
         conn.execute(
@@ -425,7 +431,7 @@ async def login_post(
             (digest(token), digest(csrf), expected_version, stamp + SESSION_SECONDS),
         )
     response = (
-        JSONResponse({"ok": True, "redirect": safe_next(next)})
+        JSONResponse({"ok": True, "redirect": safe_next(next), "previous_login": previous_login}, headers={"Cache-Control": "no-store"})
         if "application/json" in request.headers.get("accept", "")
         else RedirectResponse(safe_next(next), status_code=303)
     )

@@ -358,6 +358,11 @@ def init_mysql(conn):
         for sql in TABLES:
             conn._direct(sql)
         for table, columns in {
+            "app_user": {
+                "last_login_at": "VARCHAR(32) NOT NULL DEFAULT ''",
+                "last_login_ip": "VARCHAR(64) NOT NULL DEFAULT ''",
+                "password_changed_at": "VARCHAR(32) NOT NULL DEFAULT ''",
+            },
             "device_share": {
                 "preview_seed": "VARCHAR(512) NOT NULL DEFAULT ''",
                 "preview_version": "BIGINT NOT NULL DEFAULT 0",

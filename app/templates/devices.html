@@ -460,6 +460,10 @@
                 </button>
               </div>
               <p id="share-password-note" class="share-password-note" hidden>旧密码无法查看，随机重置后即可显示。</p>
+              <details id="share-login-history" class="share-login-history">
+                <summary>查看登录记录</summary>
+                <div id="share-history-list" aria-live="polite"></div>
+              </details>
             </div>
           </div>
           <fieldset id="device-share-permissions" class="share-permissions">
@@ -1482,7 +1486,63 @@
         });
       }
 
+      const historyPanel = shareManagerNode('share-login-history');
+      const historyList = shareManagerNode('share-history-list');
+      let historyRead = 0;
+
+      function loginClient(ua) {
+        if (/windows phone/i.test(ua)) return [t('手机'), 'Windows Phone'];
+        if (/ipad/i.test(ua)) return [t('平板'), 'iPadOS'];
+        if (/iphone|ipod/i.test(ua)) return [t('手机'), 'iOS'];
+        if (/android/i.test(ua)) return [t(/mobile/i.test(ua) ? '手机' : '平板'), 'Android'];
+        if (/windows nt/i.test(ua)) return [t('电脑'), 'Windows'];
+        if (/macintosh|mac os x/i.test(ua)) return [t('电脑'), 'macOS'];
+        if (/cros/i.test(ua)) return [t('电脑'), 'ChromeOS'];
+        if (/x11|linux/i.test(ua)) return [t('电脑'), 'Linux'];
+        return [t('未知')];
+      }
+
+      function historyRow(item) {
+        const entry = document.createElement('article');
+        const time = document.createElement('strong');
+        time.textContent = item.logged_at;
+        const client = document.createElement('div');
+        client.textContent = [t(item.role === 'preview' ? '仅预览' : '控制'), ...loginClient(item.ua)].join(' · ');
+        const address = document.createElement('div');
+        address.textContent = 'IP: ' + (item.ip || '—');
+        const agent = document.createElement('details');
+        const label = document.createElement('summary');
+        label.textContent = t('查看 UA');
+        const raw = document.createElement('code');
+        raw.dataset.noI18n = '';
+        raw.textContent = item.ua || '—';
+        agent.append(label, raw);
+        entry.append(time, client, address, agent);
+        return entry;
+      }
+
+      historyPanel.addEventListener('toggle', async () => {
+        const read = ++historyRead;
+        historyList.replaceChildren();
+        if (!historyPanel.open) return;
+        const device = managingShareDeviceId;
+        const revision = shareManagerRevision;
+        const current = () => read === historyRead && historyPanel.open && revision === shareManagerRevision && device === managingShareDeviceId;
+        historyList.textContent = t('正在读取登录记录…');
+        try {
+          const result = await shareRequest(`/api/gateway/${window.deviceGatewayId}/devices/${device}/share/history`);
+          if (!current()) return;
+          if (result.items.length) historyList.replaceChildren(...result.items.map(historyRow));
+          else historyList.textContent = t('暂无登录记录');
+        } catch (error) {
+          if (current()) historyList.textContent = t(error.message);
+        }
+      });
+
       shareManagerNode('device-share-dialog')?.addEventListener('close', () => {
+        historyRead++;
+        historyPanel.open = false;
+        historyList.replaceChildren();
         ++shareManagerRevision;
         managingShareDeviceId = '';
         managingShare = null;
