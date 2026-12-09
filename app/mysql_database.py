@@ -358,6 +358,10 @@ def init_mysql(conn):
         for sql in TABLES:
             conn._direct(sql)
         for table, columns in {
+            "device_share": {
+                "preview_seed": "VARCHAR(512) NOT NULL DEFAULT ''",
+                "preview_version": "BIGINT NOT NULL DEFAULT 0",
+            },
             "gateway": {"ota_auto_update": "BIGINT NOT NULL DEFAULT 0"},
             "gateway_ota": {
                 "auto_image_sha256": "VARCHAR(64) NOT NULL DEFAULT ''",

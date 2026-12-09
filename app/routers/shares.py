@@ -101,6 +101,16 @@ def _require_admin(request, write=False):
         raise HTTPException(401, "请先登录后台")
 
 
+def _credential_version(share, preview):
+    if preview and share["preview_version"]:
+        return share["preview_version"]
+    return share["credential_version"]
+
+
+def _preview_credentials(share):
+    return preview_credentials(share["username"], share["preview_seed"] or share["password_hash"])
+
+
 def _guest(conn, request, share, write=False):
     cookie, csrf_cookie = cookie_names(share["token"])
     token = request.cookies.get(cookie, "")
@@ -109,7 +119,7 @@ def _guest(conn, request, share, write=False):
     session = conn.execute(
         """SELECT * FROM share_session WHERE token_hash=? AND share_id=?
         AND credential_version=? AND expires_at>?""",
-        (digest(token), share["id"], share["credential_version"], time.time()),
+        (digest(token), share["id"], _credential_version(share, token.startswith("view.")), time.time()),
     ).fetchone()
     if session and write:
         _csrf(request, csrf_cookie, session["csrf_hash"])
@@ -186,7 +196,7 @@ def _details(request, row, conn=None):
         "revision": row["edit_revision"],
         "enabled": bool(row["enabled"]),
         "username": row["username"],
-        **preview_credentials(row["username"], row["password_hash"]),
+        **_preview_credentials(row),
         "password": reveal_password(row["password_secret"], row["token"]),
         "link": str(request.base_url).rstrip("/") + "/share/" + row["token"],
         "can_wake": bool(row["can_wake"]),
@@ -322,7 +332,7 @@ async def share_view(request: Request, token: str, current_view: str = ""):
 
 @router.post("/api/share/{token}/login")
 async def share_login(
-    request: Request, token: str, username: str = Form(...), password: str = Form(...)
+    request: Request, token: str, username: str | None = Form(None), password: str = Form(...)
 ):
     if not same_origin(request):
         raise HTTPException(403, "登录来源无效")
@@ -344,24 +354,25 @@ async def share_login(
             ON CONFLICT(share_id,address) DO UPDATE SET failures=failures+1""",
             (share["id"], address, stamp + LOGIN_WINDOW),
         )
-    preview_login = username == share["username"] + "-view"
-    if preview_login:
-        preview = preview_credentials(share["username"], share["password_hash"])
-        valid = bool(preview["preview_password"]) and hmac.compare_digest(
-            password.encode(), preview["preview_password"].encode()
-        )
-    else:
-        valid = username == share["username"] and len(password) <= 1024 and await run_in_threadpool(
+    preview = _preview_credentials(share)
+    preview_login = bool(preview["preview_password"]) and hmac.compare_digest(
+        password.encode(), preview["preview_password"].encode()
+    )
+    # Older clients may still send a username. The password determines the role.
+    expected_name = preview["preview_username"] if preview_login else share["username"]
+    if (username is not None and username != expected_name) or not (
+        preview_login or (len(password) <= 1024 and await run_in_threadpool(
             verify_password, password, share["password_hash"]
-        )
-    if not valid:
-        raise HTTPException(401, "账号或密码错误")
+        ))
+    ):
+        raise HTTPException(401, "分享密码错误")
     session_token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     if preview_login:
         session_token = "view." + session_token
     with db() as conn:
         current = _share(conn, token)
-        if not current or current["credential_version"] != share["credential_version"]:
+        if (not current or current["credential_version"] != share["credential_version"]
+                or _credential_version(current, preview_login) != _credential_version(share, preview_login)):
             raise HTTPException(401, "分享已变更，请重新登录")
         ttl = (
             min(SHARE_SESSION_SECONDS, max(0, int(current["expires_at"] - time.time())))
@@ -379,7 +390,7 @@ async def share_login(
             (
                 digest(session_token),
                 share["id"],
-                share["credential_version"],
+                _credential_version(share, preview_login),
                 digest(csrf),
                 stamp + ttl,
                 stamp,
@@ -620,32 +631,36 @@ def _resettable_share(conn, gid, did):
 
 @router.post("/api/gateway/{gid}/devices/{did}/share/reset")
 async def reset_share(
-    request: Request, gid: GatewayId, did: int, password: str | None = Form(None)
+    request: Request, gid: GatewayId, did: int, role: str = Form("control")
 ):
     _require_admin(request, True)
     if "password" in await request.form():
         raise HTTPException(400, "分享密码仅支持随机重置，不能自定义")
+    if role not in {"preview", "control"}:
+        raise HTTPException(400, "无效的密码类型")
     with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
         previous = _resettable_share(conn, gid, did)
-    password = secrets.token_urlsafe(16)
-    encoded = await run_in_threadpool(password_hash, password)
-    sealed = seal_password(password, previous["token"])
+    if role == "control":
+        password = secrets.token_urlsafe(16)
+        encoded = await run_in_threadpool(password_hash, password)
+        sealed = seal_password(password, previous["token"])
     with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
         row = _resettable_share(conn, gid, did)
-        if (row["id"], row["credential_version"]) != (
-            previous["id"],
-            previous["credential_version"],
-        ):
+        if any(row[k] != previous[k] for k in ("id", "credential_version", "preview_version")):
             raise HTTPException(409, "分享已变更，请重新打开设置")
+        preview_version = _credential_version(row, True)
         with atomic(conn):
-            conn.execute(
-                "UPDATE device_share SET password_hash=?,password_secret=?,credential_version=credential_version+1,updated_at=? WHERE id=?",
-                (encoded, sealed, time.time(), row["id"]),
-            )
-            conn.execute("DELETE FROM share_session WHERE share_id=?", (row["id"],))
-            _audit(conn, gid, did, "reset")
+            if role == "preview":
+                conn.execute("UPDATE device_share SET preview_seed=?,preview_version=?,updated_at=? WHERE id=?",
+                             (secrets.token_urlsafe(32), preview_version + 1, time.time(), row["id"]))
+            else:
+                # Legacy preview passwords used the original salted control hash as their seed.
+                conn.execute("""UPDATE device_share SET preview_seed=?,preview_version=?,password_hash=?,
+                    password_secret=?,credential_version=credential_version+1,updated_at=? WHERE id=?""",
+                    (row["preview_seed"] or row["password_hash"], preview_version, encoded, sealed, time.time(), row["id"]))
+            _audit(conn, gid, did, "reset_" + role)
         result = _details(request, _manage_share(conn, gid, did), conn)
-    return {**result, "msg": "分享密码已重置，旧会话已失效"}
+    return {**result, "msg": "预览密码已重置" if role == "preview" else "控制密码已重置"}
 
 
 @router.post("/api/gateway/{gid}/devices/{did}/share/toggle")
