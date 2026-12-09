@@ -459,11 +459,9 @@
                   </svg>
                 </button>
               </div>
+              <button id="share-history-open" type="button" data-no-icon aria-haspopup="dialog"
+                      aria-controls="share-login-history">查看登录记录</button>
               <p id="share-password-note" class="share-password-note" hidden>旧密码无法查看，随机重置后即可显示。</p>
-              <button id="share-history-open" type="button" class="secondary share-history-trigger"
-                      data-no-icon aria-haspopup="dialog" aria-controls="share-login-history">
-                {{ action_icon("日志", false) }}<span>查看登录记录</span>
-              </button>
             </div>
           </div>
           <fieldset id="device-share-permissions" class="share-permissions">
@@ -506,7 +504,17 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
         </button>
       </header>
-      <div id="share-history-list" tabindex="0" aria-labelledby="share-history-title" role="region" aria-live="polite"></div>
+      <div id="share-history-list" tabindex="0" aria-labelledby="share-history-title" role="region">
+        <table id="share-history-table" aria-labelledby="share-history-title" hidden>
+          <thead><tr>
+            <th scope="col" data-sort-key="logged_at">登录时间</th>
+            <th scope="col" data-sort-key="client">设备与权限</th>
+            <th scope="col" data-sort-key="ip">IP</th>
+          </tr></thead>
+          <tbody id="share-history-body"></tbody>
+        </table>
+        <p id="share-history-message" role="status"></p>
+      </div>
     </form>
   </dialog>
   <dialog id="batch-share-options"
@@ -1514,52 +1522,91 @@
         return [t('未知')];
       }
 
-      function historyRow(item) {
-        const entry = document.createElement('article');
-        const time = document.createElement('strong');
-        time.textContent = item.logged_at || '—';
-        const client = document.createElement('div');
-        client.className = 'history-client';
-        client.textContent = loginClient(item.ua).join(' · ');
-        const role = document.createElement('span');
-        role.className = 'history-role';
+      const historyTable = shareManagerNode('share-history-table');
+      const historyBody = shareManagerNode('share-history-body');
+      const historyMessage = shareManagerNode('share-history-message');
+      let historyItems = [];
+
+      function setHistoryMessage(message) {
+        historyItems = [];
+        historyBody.replaceChildren();
+        historyTable.hidden = true;
+        historyMessage.hidden = false;
+        historyMessage.textContent = message;
+      }
+
+      function addHistoryRow(item, index) {
+        const row = historyBody.insertRow();
+        const time = row.insertCell();
+        const [day, clock] = (item.logged_at || '—').split(' ');
+        time.textContent = day;
+        if (clock) {
+          const stamp = document.createElement('small');
+          stamp.textContent = clock;
+          time.append(stamp);
+        }
+        const device = row.insertCell();
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'history-disclosure';
+        toggle.dataset.noIcon = '';
+        toggle.title = t('查看 UA');
+        toggle.textContent = item.client;
+        const role = document.createElement('small');
         role.textContent = t(item.role === 'preview' ? '仅预览' : '控制');
-        const address = document.createElement('div');
-        address.textContent = 'IP: ' + (item.ip || '—');
-        const agent = document.createElement('details');
-        const label = document.createElement('summary');
-        label.textContent = t('查看 UA');
+        device.append(toggle, role);
+        row.insertCell().textContent = item.ip || '—';
+
+        const detail = historyBody.insertRow();
+        detail.id = `share-history-agent-${index}`;
+        detail.hidden = true;
+        const cell = detail.insertCell();
+        cell.colSpan = 3;
         const raw = document.createElement('code');
         raw.dataset.noI18n = '';
         raw.textContent = item.ua || '—';
-        agent.append(label, raw);
-        entry.append(client, role, time, address, agent);
-        return entry;
+        cell.append('UA · ', raw);
+        toggle.setAttribute('aria-controls', detail.id);
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.addEventListener('click', () => {
+          detail.hidden = !detail.hidden;
+          toggle.setAttribute('aria-expanded', String(!detail.hidden));
+        });
       }
+
+      function renderHistory() {
+        const {sort, direction} = window.WolTables.options(historyTable.id);
+        historyBody.replaceChildren();
+        [...historyItems].sort((a, b) => window.WolTables.compare(a[sort], b[sort], sort) * (direction === 'asc' ? 1 : -1)).forEach(addHistoryRow);
+      }
+      window.WolTables.bind(historyTable.id, renderHistory, {key: 'logged_at', direction: 'desc'});
 
       shareManagerNode('share-history-open').addEventListener('click', async () => {
         if (historyPanel.open) return;
         openDialog(historyPanel.id);
         const read = ++historyRead;
-        historyList.replaceChildren();
+        window.WolTables.reset(historyTable.id);
         historyList.scrollTop = 0;
         const device = managingShareDeviceId;
         const revision = shareManagerRevision;
         const current = () => read === historyRead && historyPanel.open && revision === shareManagerRevision && device === managingShareDeviceId;
-        historyList.textContent = t('正在读取登录记录…');
+        setHistoryMessage(t('正在读取登录记录…'));
         try {
           const result = await shareRequest(`/api/gateway/${window.deviceGatewayId}/devices/${device}/share/history`);
           if (!current()) return;
-          if (result.items.length) historyList.replaceChildren(...result.items.map(historyRow));
-          else historyList.textContent = t('暂无登录记录');
+          if (!result.items.length) return setHistoryMessage(t('暂无登录记录'));
+          historyItems = result.items.map(item => ({...item, client: loginClient(item.ua).join(' · ')}));
+          renderHistory();
+          historyMessage.hidden = true;
+          historyTable.hidden = false;
         } catch (error) {
-          if (current()) historyList.textContent = t(error.message);
+          if (current()) setHistoryMessage(t(error.message));
         }
       });
 
       historyPanel.addEventListener('close', () => {
         historyRead++;
-        historyList.replaceChildren();
+        setHistoryMessage('');
       });
 
       shareManagerNode('device-share-dialog')?.addEventListener('close', () => {
