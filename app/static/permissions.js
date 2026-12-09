@@ -68,7 +68,7 @@
     const account = document.getElementById('account-password-trigger');
     if (account) account.hidden = !can('account_edit');
     const download = document.getElementById('downloads-trigger');
-    if (download) download.hidden = !access.enabled;
+    if (download) download.hidden = !can('downloads_view');
     const card = document.getElementById('gateway-list-card');
     if (card) card.hidden = !can('gateway_view');
     const denied = document.getElementById('gateway-access-note');
@@ -101,6 +101,7 @@
     access = value;
     apply();
     if (changed) {
+      if (!can('downloads_view')) window.closeDialog?.('downloads-dialog');
       window.WolPage?.invalidate();
       const key = pagePermission();
       if (key && !can(key)) void window.WolPage?.navigate('/', {

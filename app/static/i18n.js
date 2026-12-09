@@ -58,6 +58,7 @@
     '为所选用户设置相同的8至128位密码，原登录将失效。': 'Use the same 8–128 character password for the selected users. Previous sessions will expire.',
     '留空则保留原密码。': 'Leave blank to keep the current password.',
     '账户': 'Account',
+    '显示下载入口': 'Show downloads',
     '修改账户信息': 'Edit account details',
     '查看网关列表': 'View gateways',
     '查看网关日志': 'View gateway logs',

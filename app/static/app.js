@@ -195,6 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function openDownloads() {
+  if (!window.WolPermissions?.can('downloads_view')) return;
   openDialog('downloads-dialog');
   const list = document.getElementById('downloads-list');
   if (list.dataset.loading) return;
@@ -611,7 +612,9 @@ function showToast(message, options = {}) {
           const close = document.createElement('button');
           close.type = 'button';
           close.className = 'toast-dismiss';
-          close.textContent = '×';
+          toast.classList.add('toast-dismissible');
+          close.dataset.noIcon = '';
+          close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
           close.setAttribute('aria-label', t('关闭'));
           close.addEventListener('click', dismiss);
           toast.append(close);

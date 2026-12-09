@@ -7,6 +7,7 @@ from contextvars import ContextVar
 from fastapi import HTTPException
 
 CATALOG = (
+    ("downloads_view", "显示下载入口", "账户"),
     ("account_edit", "修改账户信息", "账户"),
     ("gateway_view", "查看网关列表", "网关"),
     ("gateway_add", "添加网关", "网关"),
@@ -70,6 +71,8 @@ def enforce(value, capabilities):
 
 def route_permissions(path, method):
     read = method in {"GET", "HEAD", "OPTIONS"}
+    if path == "/api/releases":
+        return ("downloads_view",)
     if path in {"/api/account", "/account"}:
         return ("account_edit",) if not read or path == "/account" else ()
     if path in {"/api/gateways", "/api/gateways/search", "/api/pairings"}:

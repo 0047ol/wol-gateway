@@ -3099,7 +3099,13 @@ html[data-ui-ready="loading"] button {
   overscroll-behavior: contain;
 }
 
-.toast-dismiss { background: transparent; border: 0; box-shadow: none; color: inherit; margin-inline-start: .65rem; padding: .15rem .4rem; font-size: 1.1rem; }
+.toast.toast-dismissible { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.toast button.toast-dismiss {
+  width: 28px; height: 28px; min-height: 28px; padding: 0; border: 0;
+  background: transparent; box-shadow: none; color: var(--muted);
+}
+.toast button.toast-dismiss:hover, .toast button.toast-dismiss:focus-visible { color: var(--text); background: var(--bg); }
+.toast-dismiss svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 #share-history-open {
   display: block; width: fit-content; min-height: 28px; margin: 0 10px 4px auto; padding: 3px 6px;
   border: 0; background: transparent; box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 500;

@@ -30,11 +30,13 @@
                   role="status"
                   title="读取中…">未知</strong>
         </div>
+        {% if is_admin %}
         <span id="backend-uptime"
               class="backend-uptime"
               data-no-i18n
               hidden
               title="后端本次启动后的运行时长"></span>
+        {% endif %}
       </div>
       {% if is_admin %}
         <div class="service-strip metric-connection">
