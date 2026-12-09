@@ -24,7 +24,7 @@ from ..device_status import (
 from ..mqtt_client import mqtt_client
 from ..pc_power import pc_registry
 from ..power_operations import operation_view
-from ..share_secrets import reveal_password, seal_password
+from ..share_secrets import reveal_password, seal_password, preview_credentials
 from ..batch_selection import device_ids
 from .devices import execute_wake
 from .power import execute_shutdown, power_state
@@ -113,14 +113,22 @@ def _guest(conn, request, share, write=False):
     ).fetchone()
     if session and write:
         _csrf(request, csrf_cookie, session["csrf_hash"])
-    return session
+    if not session:
+        return None
+    # The entire token, including this role prefix, is verified by the lookup.
+    return "preview" if token.startswith("view.") else "guest"
+
+
+def _view_identity(conn, request, share, write=False):
+    if _admin(request, write, conn=conn, share=share):
+        return "admin"
+    return _guest(conn, request, share, write) or ""
 
 
 def _identity(conn, request, share, write=False):
-    if _admin(request, write, conn=conn, share=share):
-        return "admin"
-    if _guest(conn, request, share, write):
-        return "guest"
+    identity = _view_identity(conn, request, share, write)
+    if identity:
+        return identity
     raise HTTPException(401, "请登录分享账号")
 
 
@@ -178,6 +186,7 @@ def _details(request, row, conn=None):
         "revision": row["edit_revision"],
         "enabled": bool(row["enabled"]),
         "username": row["username"],
+        **preview_credentials(row["username"], row["password_hash"]),
         "password": reveal_password(row["password_secret"], row["token"]),
         "link": str(request.base_url).rstrip("/") + "/share/" + row["token"],
         "can_wake": bool(row["can_wake"]),
@@ -240,7 +249,9 @@ def _state(conn, share, identity, session=None):
     if operation and operation["status"] in {"sending", "waiting"}:
         wake = shutdown = False
         reason = operation["message"]
-    preview_only = not (share["can_wake"] or share["can_shutdown"])
+    preview_only = identity == "preview" or not (share["can_wake"] or share["can_shutdown"])
+    if preview_only:
+        wake = shutdown = False
     labels = {"online": "在线", "offline": "离线", "unknown": "未知"}
     return {
         "name": row["name"],
@@ -267,11 +278,7 @@ def _view_context(conn, request, token):
     mode, identity, state = "invalid", "", None
     share = _share(conn, token)
     if share:
-        identity = (
-            "admin"
-            if _admin(request, conn=conn, share=share)
-            else "guest" if _guest(conn, request, share) else ""
-        )
+        identity = _view_identity(conn, request, share)
         mode = "control" if identity else "login"
         if identity:
             state = _state(conn, share, identity, session_for(request))
@@ -337,14 +344,21 @@ async def share_login(
             ON CONFLICT(share_id,address) DO UPDATE SET failures=failures+1""",
             (share["id"], address, stamp + LOGIN_WINDOW),
         )
-    valid = len(password) <= 1024 and await run_in_threadpool(
-        verify_password, password, share["password_hash"]
-    )
-    if not valid or not hmac.compare_digest(
-        username.encode(), share["username"].encode()
-    ):
+    preview_login = username == share["username"] + "-view"
+    if preview_login:
+        preview = preview_credentials(share["username"], share["password_hash"])
+        valid = bool(preview["preview_password"]) and hmac.compare_digest(
+            password.encode(), preview["preview_password"].encode()
+        )
+    else:
+        valid = username == share["username"] and len(password) <= 1024 and await run_in_threadpool(
+            verify_password, password, share["password_hash"]
+        )
+    if not valid:
         raise HTTPException(401, "账号或密码错误")
     session_token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    if preview_login:
+        session_token = "view." + session_token
     with db() as conn:
         current = _share(conn, token)
         if not current or current["credential_version"] != share["credential_version"]:
@@ -588,6 +602,7 @@ async def create_batch_share(
     return {
         "ok": True,
         "username": username,
+        **preview_credentials(username, encoded),
         "password": password,
         "items": items,
         "created": len(items),

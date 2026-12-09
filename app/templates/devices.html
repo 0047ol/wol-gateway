@@ -401,7 +401,7 @@
               </div>
               <div class="share-detail-row">
                 <div class="share-detail-text">
-                  <span id="share-username-label" class="share-field-label">账号</span>
+                  <span id="share-username-label" class="share-field-label">控制账号</span>
                   <code id="share-username"
                         class="share-detail-value"
                         data-no-i18n
@@ -421,7 +421,7 @@
               </div>
               <div id="share-password-row" class="share-detail-row share-secret">
                 <div class="share-detail-text">
-                  <span id="share-password-label" class="share-field-label">密码</span>
+                  <span id="share-password-label" class="share-field-label">控制密码</span>
                   <code id="share-password"
                         class="share-detail-value"
                         data-no-i18n
@@ -441,6 +441,46 @@
                         class="share-icon-button"
                         data-no-icon
                         data-share-copy="password"
+                        aria-label="复制密码"
+                        title="复制密码">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="8" y="8" width="12" height="13" rx="2" />
+                    <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+                  </svg>
+                </button>
+              </div>
+              <div class="share-detail-row">
+                <div class="share-detail-text">
+                  <span id="share-preview-username-label" class="share-field-label">预览账号</span>
+                  <code id="share-preview-username"
+                        class="share-detail-value"
+                        data-no-i18n
+                        aria-labelledby="share-preview-username-label"></code>
+                </div>
+                <button type="button"
+                        class="share-icon-button"
+                        data-no-icon
+                        data-share-copy="preview_username"
+                        aria-label="复制账号"
+                        title="复制账号">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="8" y="8" width="12" height="13" rx="2" />
+                    <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+                  </svg>
+                </button>
+              </div>
+              <div id="share-preview-password-row" class="share-detail-row share-secret">
+                <div class="share-detail-text">
+                  <span id="share-preview-password-label" class="share-field-label">预览密码</span>
+                  <code id="share-preview-password"
+                        class="share-detail-value"
+                        data-no-i18n
+                        aria-labelledby="share-preview-password-label"></code>
+                </div>
+                <button type="button"
+                        class="share-icon-button"
+                        data-no-icon
+                        data-share-copy="preview_password"
                         aria-label="复制密码"
                         title="复制密码">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -538,15 +578,17 @@
       <div class="batch-share-body">
         <p class="subtle-note">以下设备共用本次生成的账号密码，后续可分别管理。</p>
         <div class="batch-share-credentials">
-          <div><span>账号</span><code id="batch-share-username" data-no-i18n></code></div>
-          <div><span>密码</span><code id="batch-share-password" data-no-i18n></code></div>
+          <div><span>控制账号</span><code id="batch-share-username" data-no-i18n></code></div>
+          <div><span>控制密码</span><code id="batch-share-password" data-no-i18n></code></div>
+          <div><span>预览账号</span><code id="batch-share-preview-username" data-no-i18n></code></div>
+          <div><span>预览密码</span><code id="batch-share-preview-password" data-no-i18n></code></div>
         </div>
         <div id="batch-share-links" class="batch-share-links"></div>
       </div>
       <div class="dialog-actions">
         <button type="button"
                 class="gray"
-                onclick="closeDialog('batch-share-dialog')">关闭</button><button type="button" id="batch-share-copy" data-no-icon>复制分享信息</button>
+                onclick="closeDialog('batch-share-dialog')">关闭</button><button type="button" id="batch-share-preview-copy" data-no-icon>复制预览信息</button><button type="button" id="batch-share-copy" data-no-icon>复制控制信息</button>
       </div>
     </form>
   </dialog>
@@ -977,6 +1019,8 @@
           batchShareResult = result;
           document.getElementById('batch-share-username').textContent = result.username;
           document.getElementById('batch-share-password').textContent = result.password;
+          document.getElementById('batch-share-preview-username').textContent = result.preview_username;
+          document.getElementById('batch-share-preview-password').textContent = result.preview_password;
           const links = document.getElementById('batch-share-links');
           links.replaceChildren();
           for (const item of result.items) {
@@ -1038,18 +1082,20 @@
         });
       }
 
-      document.getElementById('batch-share-copy').addEventListener('click', async event => {
+      async function copyBatchShare(event) {
         if (!batchShareResult) return;
-        const value = `${t('账号')}：${batchShareResult.username}\n${t('密码')}：${batchShareResult.password}\n\n` + batchShareResult.items.map(item => `${item.name}\n${item.link}`).join('\n\n');
+        const preview = event.currentTarget.id === 'batch-share-preview-copy';
+        const value = `${t(preview ? '预览账号' : '控制账号')}：${preview ? batchShareResult.preview_username : batchShareResult.username}\n${t(preview ? '预览密码' : '控制密码')}：${preview ? batchShareResult.preview_password : batchShareResult.password}\n\n` + batchShareResult.items.map(item => `${item.name}\n${item.link}`).join('\n\n');
         const copied = await copyShareText(value, event.currentTarget);
         showToast(copied ? '已复制' : '复制失败，请手动复制各项内容', {
           success: copied,
           error: !copied
         });
-      });
+      }
+      for (const id of ['batch-share-copy', 'batch-share-preview-copy']) document.getElementById(id).addEventListener('click', copyBatchShare);
       document.getElementById('batch-share-dialog').addEventListener('close', () => {
         batchShareResult = null;
-        for (const id of ['batch-share-username', 'batch-share-password', 'batch-share-links']) document.getElementById(id).replaceChildren();
+        for (const id of ['batch-share-username', 'batch-share-password', 'batch-share-preview-username', 'batch-share-preview-password', 'batch-share-links']) document.getElementById(id).replaceChildren();
       });
 
       function editDevice(id) {
@@ -1164,7 +1210,7 @@
         shareManagerNode('share-password-reset').disabled = blocked || !exists || !configurable || managingShare?.can_reset === false;
         shareManagerNode('share-password-reset').title = t('随机重置密码');
         document.querySelectorAll('[data-share-copy]').forEach(button => {
-          button.disabled = blocked || (button.dataset.shareCopy === 'password' && !managingShare?.password);
+          button.disabled = blocked || !managingShare?.[button.dataset.shareCopy];
         });
         shareManagerNode('device-share-form').setAttribute('aria-busy', String(shareManagerBusy));
       }
@@ -1229,6 +1275,8 @@
         else link.removeAttribute('href');
         username.textContent = data.username || '';
         passwordInput.textContent = data.password || '—';
+        shareManagerNode('share-preview-username').textContent = data.preview_username || '';
+        shareManagerNode('share-preview-password').textContent = data.preview_password || '';
         shareManagerNode('share-password-note').hidden = Boolean(data.password);
         updateShareEnabledState(data.enabled);
       }
@@ -1249,7 +1297,7 @@
       async function resetSharePassword() {
         if (shareManagerNode('share-password-reset').disabled) return;
         await runShareManagerAction(async (id, current) => {
-          if (!await uiConfirm('随机重置后，当前设备的旧密码和访客会话立即失效。确认继续？', {
+          if (!await uiConfirm('重置后，控制和预览账号的旧密码及登录状态都会失效。继续吗？', {
               title: '随机重置密码',
               confirmText: '重置',
               danger: true
@@ -1421,7 +1469,9 @@
         const values = {
           link: shareManagerNode('share-link')?.textContent,
           username: shareManagerNode('share-username')?.textContent,
-          password: shareManagerNode('share-password')?.textContent
+          password: shareManagerNode('share-password')?.textContent,
+          preview_username: shareManagerNode('share-preview-username')?.textContent,
+          preview_password: shareManagerNode('share-preview-password')?.textContent
         };
         const value = values[kind] || '';
         if (!value) return;
@@ -1476,7 +1526,7 @@
         managingShare = null;
         shareManagerBusy = false;
         shareManagerLoaded = false;
-        for (const id of ['share-password', 'share-link', 'share-username', 'share-info-name', 'share-info-mac', 'share-info-ip']) shareManagerNode(id).textContent = '';
+        for (const id of ['share-password', 'share-preview-password', 'share-preview-username', 'share-link', 'share-username', 'share-info-name', 'share-info-mac', 'share-info-ip']) shareManagerNode(id).textContent = '';
         shareManagerNode('share-link').removeAttribute('href');
         shareManagerNode('device-share-credentials').hidden = true;
       });
