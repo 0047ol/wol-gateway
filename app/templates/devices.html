@@ -1786,7 +1786,10 @@
         const incoming = new Set(items.map(item => String(item.id)));
         if (!append)
           for (const [id, row] of existing)
-            if (!incoming.has(id)) window.removeTableRow?.(row);
+            if (!incoming.has(id)) {
+              row.querySelector('.dev-check').checked = false;
+              window.removeTableRow?.(row);
+            }
         for (const row of body.querySelectorAll('tr'))
           if (!row.querySelector('.dev-check')) window.removeTableRow?.(row);
         items.forEach((item, index) => {
