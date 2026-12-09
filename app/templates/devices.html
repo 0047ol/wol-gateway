@@ -213,7 +213,7 @@
          data-total-pages="{{ total_pages }}"
          {% if deferred or page >= total_pages %}hidden{% endif %}>继续下滑加载</div>
   </div>
-  <dialog id="device-editor"
+  <dialog id="device-editor" data-dialog-permission="device_edit"
           class="ui-dialog"
           aria-labelledby="device-edit-title">
     <form onsubmit="event.preventDefault(); saveDeviceName()">
@@ -270,7 +270,7 @@
       </div>
     </form>
   </dialog>
-  <dialog id="manual-device-dialog"
+  <dialog data-dialog-permission="device_add" id="manual-device-dialog"
           class="ui-dialog"
           aria-labelledby="manual-add-title">
     <form id="manual-device-form"
@@ -334,7 +334,7 @@
     </form>
   </dialog>
 
-  <dialog id="device-share-dialog"
+  <dialog id="device-share-dialog" data-dialog-permission="device_share"
           class="ui-dialog share-management-dialog"
           aria-labelledby="device-share-title">
     <form id="device-share-form" novalidate>
@@ -495,7 +495,7 @@
       </div>
     </form>
   </dialog>
-  <dialog id="share-login-history" class="ui-dialog share-management-dialog history-dialog" aria-labelledby="share-history-title">
+  <dialog id="share-login-history" data-dialog-permission="device_share" class="ui-dialog share-management-dialog history-dialog" aria-labelledby="share-history-title">
     <form method="dialog">
       <header class="share-dialog-header">
         <span class="dialog-symbol" aria-hidden="true">{{ action_icon("日志", false) }}</span>
@@ -517,7 +517,7 @@
       </div>
     </form>
   </dialog>
-  <dialog id="batch-share-options"
+  <dialog id="batch-share-options" data-dialog-permission="device_share"
           class="ui-dialog share-management-dialog"
           aria-labelledby="batch-share-options-title">
     <form id="batch-share-options-form">
@@ -561,7 +561,7 @@
       </div>
     </form>
   </dialog>
-  <dialog id="batch-share-dialog"
+  <dialog data-dialog-permission="device_share" id="batch-share-dialog"
           class="ui-dialog batch-share-dialog"
           aria-labelledby="batch-share-title">
     <form onsubmit="event.preventDefault()">
@@ -587,7 +587,7 @@
 {% endblock %}
 
 {% block script %}
-  <script data-page-script src="/static/power.js?v=20261208-01"></script>
+  <script data-page-script src="/static/power.js?v=20261209-07"></script>
   <script data-page-script>
     /* page-scope:start */
     WolPage.mount(({
@@ -1744,6 +1744,8 @@
             button.type = 'button';
             button.className = style;
             button.textContent = t(label);
+            const capability = {'编辑': 'device_edit', '分享': 'device_share', '删除': 'device_delete'}[label];
+            if (capability) button.dataset.permission = capability;
             button.addEventListener('click', () => handler(device.id));
             if (handler === editDevice || handler === deleteDevice) button.dataset.deviceMutation = '';
             if (handler === toggleDevicePower) button.id = 'device-power-' + id;

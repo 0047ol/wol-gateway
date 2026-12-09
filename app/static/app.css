@@ -2692,17 +2692,6 @@ a.icon-button:hover {
   color: var(--primary);
 }
 
-button.icon-button:disabled,
-button.icon-button:disabled:hover {
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px dashed var(--muted);
-  opacity: .38;
-  box-shadow: none;
-  transform: none;
-  cursor: not-allowed;
-}
-
 .icon-button>svg {
   display: block;
   width: 20px;
@@ -3566,18 +3555,25 @@ button.gateway-editor-close:hover {
   flex-wrap: nowrap;
 }
 
-#device-editor[data-service-bound=true] .device-editor-actions .dialog-footer-end {
-  flex: 0 1 calc((100% - 10px) / 2);
-  margin-left: auto;
+@media(min-width:601px) {
+  #device-editor .device-editor-actions > * { flex: 0 0 auto; margin-inline: 0; }
+  #device-editor .device-editor-actions button { min-width: 0; }
 }
 
-#device-editor[data-service-bound=true] #device-editor-unlink {
-  flex: 0 1 calc((100% - 10px) / 2);
-}
+@media(max-width:600px) {
+  #device-editor[data-service-bound=true] .device-editor-actions .dialog-footer-end {
+    flex: 0 1 calc((100% - 10px) / 2);
+    margin-left: auto;
+  }
 
-#device-editor[data-service-bound=true] #device-editor-save {
-  flex: 1 1 0;
-  min-width: 0;
+  #device-editor[data-service-bound=true] #device-editor-unlink {
+    flex: 0 1 calc((100% - 10px) / 2);
+  }
+
+  #device-editor[data-service-bound=true] #device-editor-save {
+    flex: 1 1 0;
+    min-width: 0;
+  }
 }
 
 .badge.device-count {
@@ -4142,4 +4138,11 @@ button.gateway-auto-switch[aria-checked=true]:hover {
     flex-basis: 100%;
     order: 3;
   }
+}
+
+/* Business-state disabled controls use the same treatment across both themes. */
+:root :is(.icon-button,.share-icon-button,.select-trigger,.nav-icon-trigger):is(:disabled,[aria-disabled=true]),
+:root a[aria-disabled=true] > .icon-button {
+  color: var(--muted); background: transparent; border: 1px solid var(--line);
+  opacity: .5; box-shadow: none; transform: none; cursor: not-allowed;
 }

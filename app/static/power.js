@@ -88,7 +88,6 @@ WolPage.mount(({
       button.classList.toggle('gray', action !== 'shutdown');
       window.setActionIcon?.(button, !capable ? '电源操作' : linking ? '关联WOL关机服务' : action === 'wake' ? '开机' : action === 'setup' ? '配置WOL关机服务' : '关机');
       button.dataset.action = action;
-      window.WolPermissions?.apply();
       button.title = t(window.deviceGatewayActionError || (window.deviceGatewayDeleting ? '网关正在等待删除，请先撤销删除' : !capable ? '仅电脑和笔记本支持开关机' : action === 'link' && states[id]?.can_link ? '确认关联WOL关机服务' : action === 'link' || linking ? 'WOL关机服务未在线，请启动服务后重试关联' : action === 'wake' ? '开机' : action === 'setup' ? '未配置关机服务，点击查看配置方法' : action === 'shutdown' ? '关机' : window.deviceGatewayOnline === false ? '网关离线，无法操作设备' : badge?.getAttribute('data-tooltip') || badge?.title || '设备状态未知，无法操作电源'));
     });
     window.refreshBatchPower?.();
@@ -97,6 +96,7 @@ WolPage.mount(({
   function controls() {
     const needsInstall = Boolean(current && !current.installed && powerCapable(deviceId, current));
     const linking = needsLink(current);
+    node('power-dialog').dataset.dialogPermission = linking || needsInstall ? 'device_service' : 'device_power';
     const unavailable = Boolean(current && reason(current, deviceId));
     node('power-shutdown').disabled = busy || Boolean(reason(current, deviceId));
     node('power-shutdown').hidden = !current?.installed || unavailable;

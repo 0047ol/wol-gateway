@@ -88,9 +88,6 @@
     </section>
   {% endif %}
 
-  <section class="card" id="gateway-access-note" hidden>
-    <p>没有查看网关列表的权限，请联系管理员。</p>
-  </section>
   <div class="card" id="gateway-list-card">
     <div class="section-heading list-heading">
       <div>
@@ -391,7 +388,7 @@
   </div>
 
 
-  <dialog id="add-gateway"
+  <dialog id="add-gateway" data-dialog-permission="gateway_add"
           class="ui-dialog"
           aria-labelledby="add-gateway-title">
     <form onsubmit="event.preventDefault(); createGateway()">
@@ -430,7 +427,7 @@
       </div>
     </form>
   </dialog>
-  <dialog id="gateway-bulk-editor"
+  <dialog id="gateway-bulk-editor" data-dialog-permission="gateway_edit"
           class="ui-dialog editor-dialog gateway-editor"
           aria-labelledby="gateway-bulk-title">
     <form id="gateway-bulk-form">
@@ -699,7 +696,7 @@
       </dialog>
     {% endfor %}
   </div>
-  <dialog id="gateway-batch-ota"
+  <dialog id="gateway-batch-ota" data-dialog-permission="gateway_ota"
           class="ui-dialog editor-dialog gateway-editor gateway-batch-ota"
           aria-labelledby="gateway-batch-ota-title">
     <form onsubmit="event.preventDefault(); uploadBatchOta()" style="padding:0">
@@ -821,7 +818,7 @@
       <button onclick="copyKey()">复制</button>
     </div>
   </dialog>
-  <dialog id="gateway-delete-dialog"
+  <dialog id="gateway-delete-dialog" data-dialog-permission="gateway_delete"
           class="ui-dialog"
           aria-labelledby="gateway-delete-title">
     <div class="dialog-heading">

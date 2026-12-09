@@ -4,92 +4,48 @@
   if (!source) return;
   let access = JSON.parse(source.textContent);
   const can = key => Boolean(access.enabled && (access.role === 'admin' || key.split('|').some(value => access.permissions.includes(value))));
+  // These rules also cover newly appended rows, without changing their business-state flags.
   const selectorRules = {
+    gateway_view: '#gateway-list-card,.gateway-metrics .metric:has(#count-online,#count-offline,#count-unbound)',
+    device_view: '.gateway-metrics .metric:has(#count-devices),.badge.device-count,#gateway-table [data-icon-label="子设备"],#gateway-table a[href$="/devices"]',
+    gateway_logs_view: '#gateway-table [data-icon-label="日志"],#gateway-table a[href$="/logs"]',
     account_edit: '#account-password-trigger,#account-password-form [type=submit]',
+    downloads_view: '#downloads-trigger',
     gateway_add: '#gateway-add-trigger,#add-gateway [type=submit]',
-    'gateway_edit|gateway_ota|gateway_ota_auto': '[onclick^="showEdit("]',
-    gateway_edit: '.gateway-editor [type=submit],#edit-selected-gateways,.gateway-editor-body input:not([data-ota-file]),.gateway-owner-menu select',
-    gateway_ota: '[data-ota-file],[data-ota-pick],[data-ota-upgrade],[data-ota-check],#ota-selected-gateways,#batch-ota-file,#batch-ota-pick,#batch-ota-submit,#batch-ota-check',
-    gateway_ota_auto: '[data-ota-auto]',
-    gateway_delete: '#delete-selected-gateways,[onclick^="deleteGateway("],[onclick^="deletePairing("],[onclick^="cancelGatewayDelete("],#gateway-delete-queue,#gateway-delete-force',
-    pairing_renew: '[onclick^="renewPairing("],[onclick^="renewGatewayPairing("]',
-    gateway_transfer: '[onclick^="transferGateway("]',
+    'gateway_edit|gateway_ota|gateway_ota_auto': '#gateway-table [data-icon-label="编辑"]',
+    gateway_edit: '#edit-selected-gateways,.gateway-editor .gateway-editor-section:not(.gateway-ota-section,.gateway-owner-section),.gateway-config-actions',
+    'gateway_ota|gateway_ota_auto': '.gateway-ota-section',
+    gateway_ota: '#ota-selected-gateways,.gateway-update-check,.gateway-ota-controls,.gateway-ota-section>p.field-note:first-of-type,[data-ota-progress],[data-ota-status]',
+    gateway_ota_auto: '.gateway-auto-update,[data-ota-auto-status]',
+    gateway_delete: '#delete-selected-gateways,#gateway-table [data-icon-label="删除"],#gateway-table [data-icon-label="撤销删除"]',
+    pairing_renew: '#gateway-table [data-icon-label="重新生成"]',
+    gateway_transfer: '#gateway-table [data-icon-label="转移网关"]',
     gateway_logs_clear: '[onclick^="clearLogs("]',
-    device_add: '#device-add-trigger,#manual-add-submit,#manual-device-form [type=submit],#scan-add',
+    device_add: '#device-add-trigger,#manual-add-submit,#scan-add,#scan-selection-count,#scan-table [data-sort-key="device_name"],#scan-table td:has(.device-name),#scan-table thead th:first-child,#scan-table tbody tr:not(.scan-empty) td:first-child:has(input)',
     device_scan: '#device-scan-trigger',
     device_edit: '[onclick^="editDevice("],#device-editor-save',
-    device_power: '[onclick^="toggleDevicePower("],#power-selected-devices,#power-shutdown',
-    device_share: '[onclick^="openDeviceShare("],#share-selected-devices,#share-manager-save,#share-delete,#share-password-reset',
-    device_service: '#device-editor-unlink,#unlink-selected-devices,#power-link,#power-install,[onclick^="unlinkWindowsService("]',
-    device_delete: '[onclick^="deleteDevice("],#delete-selected-devices'
+    device_power: '[id^="device-power-"]:not([data-action="setup"],[data-action="link"]),#power-selected-devices,#power-shutdown',
+    device_service: '[id^="device-power-"]:is([data-action="setup"],[data-action="link"]),#device-editor-unlink,#unlink-selected-devices,#power-link,#power-download',
+    device_share: '[id^="device-share-"][onclick],#share-selected-devices',
+    device_delete: '[onclick^="deleteDevice("],#delete-selected-devices',
+    'device_power|device_share|device_service|device_delete': '#device-table tr>:first-child:has(input[type=checkbox])',
+    'gateway_delete|gateway_edit|gateway_ota': '#gateway-table tr>:first-child:has(input[type=checkbox])'
   };
-  const blocked = new Map();
-  let queued = false;
-
-  function permissionFor(node) {
-    if (node.dataset.permission) return node.dataset.permission;
-    if (node.matches('[id^="device-power-"]')) return ['link', 'setup'].includes(node.dataset.action) ? 'device_service' : 'device_power';
-    for (const [key, selector] of Object.entries(selectorRules))
-      if (node.matches(selector)) return key;
-    const href = node.getAttribute('href') || '';
-    if (/^\/gateway\/[^/]+\/devices(?:[?#]|$)/.test(href)) return 'device_view';
-    if (/^\/gateway\/[^/]+\/logs(?:[?#]|$)/.test(href)) return 'gateway_logs_view';
-    return '';
-  }
+  const styles = document.createElement('style');
+  document.head.append(styles);
+  const rules = Object.entries(selectorRules).map(([key, selectors]) => [key, `${selectors},[data-permission="${key}"]`]);
 
   function apply() {
-    queued = false;
-    for (const node of document.querySelectorAll('button,a[href],input,select')) {
-      const key = permissionFor(node),
-        denied = key && !can(key);
-      if (denied) {
-        if (!blocked.has(node)) blocked.set(node, {
-          disabled: node.disabled,
-          title: node.title || node.dataset.tooltip || '',
-          tabindex: node.getAttribute('tabindex')
-        });
-        if ('disabled' in node && !node.disabled) node.disabled = true;
-        if (node.getAttribute('aria-disabled') !== 'true') node.setAttribute('aria-disabled', 'true');
-        if (node.tagName === 'A' && node.tabIndex !== -1) node.tabIndex = -1;
-        const note = typeof t === 'function' ? t('没有使用此功能的权限，请联系管理员') : '没有使用此功能的权限，请联系管理员';
-        if ((node.title || node.dataset.tooltip) !== note) node.title = note;
-      } else if (blocked.has(node)) {
-        const old = blocked.get(node);
-        blocked.delete(node);
-        if ('disabled' in node) node.disabled = Boolean(old.disabled);
-        node.removeAttribute('aria-disabled');
-        node.title = old.title;
-        if (old.tabindex === null) node.removeAttribute('tabindex');
-        else node.setAttribute('tabindex', old.tabindex);
-      }
+    const denied = rules.filter(([key]) => !can(key)).map(([, selectors]) => selectors);
+    const css = denied.length ? `${denied.join(',')} { display: none !important; }` : '';
+    if (styles.textContent !== css) styles.textContent = css;
+    for (const [id, key] of [['account-password-trigger', 'account_edit'], ['downloads-trigger', 'downloads_view']]) {
+      const node = document.getElementById(id);
+      if (node) node.hidden = !can(key);
     }
-    for (const node of blocked.keys())
-      if (!node.isConnected) blocked.delete(node);
-    const account = document.getElementById('account-password-trigger');
-    if (account) account.hidden = !can('account_edit');
-    const download = document.getElementById('downloads-trigger');
-    if (download) download.hidden = !can('downloads_view');
-    const card = document.getElementById('gateway-list-card');
-    if (card) card.hidden = !can('gateway_view');
-    const denied = document.getElementById('gateway-access-note');
-    if (denied) denied.hidden = can('gateway_view');
   }
-  const schedule = () => {
-    if (!queued) {
-      queued = true;
-      queueMicrotask(apply);
-    }
-  };
-  new MutationObserver(schedule).observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['disabled', 'onclick', 'href', 'data-permission']
-  });
   document.addEventListener('click', event => {
-    const node = event.target.closest('button,a,input[data-permission]');
-    const key = node && (permissionFor(node) || (node.closest('a[href]') && permissionFor(node.closest('a[href]'))));
-    if (key && !can(key)) {
+    if (rules.some(([key, selectors]) => !can(key) && event.target.closest(selectors))) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -113,10 +69,8 @@
           if (!can('gateway_edit|gateway_ota|gateway_ota_auto')) window.closeDialog?.(dialog.id);
           continue;
         }
-        if ([...dialog.querySelectorAll('[type=submit],button')].some(node => {
-            const key = permissionFor(node);
-            return key && !can(key);
-          })) window.closeDialog?.(dialog.id);
+        const required = dialog.dataset.dialogPermission;
+        if (required && !can(required)) window.closeDialog?.(dialog.id);
       }
     }
   }
