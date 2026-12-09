@@ -460,10 +460,10 @@
                 </button>
               </div>
               <p id="share-password-note" class="share-password-note" hidden>旧密码无法查看，随机重置后即可显示。</p>
-              <details id="share-login-history" class="share-login-history">
-                <summary>查看登录记录</summary>
-                <div id="share-history-list" aria-live="polite"></div>
-              </details>
+              <button id="share-history-open" type="button" class="secondary share-history-trigger"
+                      data-no-icon aria-haspopup="dialog" aria-controls="share-login-history">
+                {{ action_icon("日志", false) }}<span>查看登录记录</span>
+              </button>
             </div>
           </div>
           <fieldset id="device-share-permissions" class="share-permissions">
@@ -495,6 +495,18 @@
           <button id="share-manager-save" type="submit" data-no-icon hidden>生成分享</button>
         </div>
       </div>
+    </form>
+  </dialog>
+  <dialog id="share-login-history" class="ui-dialog share-management-dialog history-dialog" aria-labelledby="share-history-title">
+    <form method="dialog">
+      <header class="share-dialog-header">
+        <span class="dialog-symbol" aria-hidden="true">{{ action_icon("日志", false) }}</span>
+        <div class="share-dialog-heading"><h2 id="share-history-title">登录记录</h2></div>
+        <button type="submit" class="share-icon-button" data-no-icon aria-label="关闭" title="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+        </button>
+      </header>
+      <div id="share-history-list" tabindex="0" aria-labelledby="share-history-title" role="region" aria-live="polite"></div>
     </form>
   </dialog>
   <dialog id="batch-share-options"
@@ -1505,9 +1517,13 @@
       function historyRow(item) {
         const entry = document.createElement('article');
         const time = document.createElement('strong');
-        time.textContent = item.logged_at;
+        time.textContent = item.logged_at || '—';
         const client = document.createElement('div');
-        client.textContent = [t(item.role === 'preview' ? '仅预览' : '控制'), ...loginClient(item.ua)].join(' · ');
+        client.className = 'history-client';
+        client.textContent = loginClient(item.ua).join(' · ');
+        const role = document.createElement('span');
+        role.className = 'history-role';
+        role.textContent = t(item.role === 'preview' ? '仅预览' : '控制');
         const address = document.createElement('div');
         address.textContent = 'IP: ' + (item.ip || '—');
         const agent = document.createElement('details');
@@ -1517,14 +1533,16 @@
         raw.dataset.noI18n = '';
         raw.textContent = item.ua || '—';
         agent.append(label, raw);
-        entry.append(time, client, address, agent);
+        entry.append(client, role, time, address, agent);
         return entry;
       }
 
-      historyPanel.addEventListener('toggle', async () => {
+      shareManagerNode('share-history-open').addEventListener('click', async () => {
+        if (historyPanel.open) return;
+        openDialog(historyPanel.id);
         const read = ++historyRead;
         historyList.replaceChildren();
-        if (!historyPanel.open) return;
+        historyList.scrollTop = 0;
         const device = managingShareDeviceId;
         const revision = shareManagerRevision;
         const current = () => read === historyRead && historyPanel.open && revision === shareManagerRevision && device === managingShareDeviceId;
@@ -1539,10 +1557,13 @@
         }
       });
 
-      shareManagerNode('device-share-dialog')?.addEventListener('close', () => {
+      historyPanel.addEventListener('close', () => {
         historyRead++;
-        historyPanel.open = false;
         historyList.replaceChildren();
+      });
+
+      shareManagerNode('device-share-dialog')?.addEventListener('close', () => {
+        if (historyPanel.open) historyPanel.close();
         ++shareManagerRevision;
         managingShareDeviceId = '';
         managingShare = null;

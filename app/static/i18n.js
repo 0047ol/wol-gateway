@@ -984,6 +984,7 @@
     '控制密码已重置': 'Control password reset',
     '以下设备共用本次生成的两种密码，可分别重置。': 'These devices share both passwords initially. Each password can be reset per device.',
     '所选设备共用控制密码、预览密码和电源权限。': 'The selected devices share the same control password, preview password and power permissions.',
+    '登录记录': 'Login history',
     '查看登录记录': 'View login history',
     '查看 UA': 'View user agent',
     '正在读取登录记录…': 'Loading login history…',

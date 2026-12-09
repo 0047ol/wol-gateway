@@ -111,7 +111,9 @@ WolPage.mount(({
       row.insertCell().textContent = user.gateway_count;
       row.insertCell().textContent = user.device_count;
       row.insertCell().textContent = user.share_count;
-      row.insertCell().textContent = user.last_login_at || '—';
+      const lastLogin = row.insertCell();
+      lastLogin.className = 'user-last-login';
+      lastLogin.textContent = user.last_login_at?.trim() || '—';
       const actions = document.createElement('div');
       actions.className = 'row-actions user-row-actions';
       const toggle = control(user.enabled ? 'disable' : 'enable', user.enabled ? '禁用用户' : '启用用户');
