@@ -2851,8 +2851,6 @@ html[data-ui-ready="loading"] button {
   overflow: hidden;
 }
 
-#device-share-permissions { margin-top: 22px; }
-
 .share-management-dialog .share-detail-row {
   display: flex;
   align-items: center;
@@ -2898,8 +2896,50 @@ html[data-ui-ready="loading"] button {
   text-decoration: underline;
 }
 
-.share-management-dialog .share-secret {
-  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+#device-share-credentials[data-exists="false"] [data-existing-share] {
+  display: none;
+}
+
+#device-share-credentials[data-exists="true"] .share-control-group,
+.share-control-group + .share-detail-row {
+  border-top: 1px solid var(--line);
+}
+
+#device-share-permissions {
+  padding: 0 16px 8px;
+}
+
+#device-share-credentials[data-exists="false"] .share-control-group {
+  padding-top: 12px;
+}
+
+#device-share-permissions legend {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  margin: 0;
+}
+
+#device-share-permissions .share-permission-options {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+
+#device-share-permissions label {
+  min-height: 36px;
+  padding: 0;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+}
+
+@media (pointer: coarse) {
+  #device-share-permissions label { min-height: 44px; }
+}
+
+#device-share-permissions:has(input:checked) .field-note {
+  display: none;
 }
 
 .share-management-dialog .share-password-note {

@@ -376,8 +376,8 @@
                 <code id="share-info-ip" class="share-detail-value" data-no-i18n></code>
               </div>
             </div>
-            <div id="device-share-credentials" hidden>
-              <div class="share-detail-row">
+            <div id="device-share-credentials" data-exists="false">
+              <div class="share-detail-row" data-existing-share>
                 <div class="share-detail-text">
                   <span id="share-link-label" class="share-field-label">分享链接</span>
                   <a id="share-link"
@@ -399,38 +399,52 @@
                   </svg>
                 </button>
               </div>
-              <div id="share-password-row" class="share-detail-row share-secret">
-                <div class="share-detail-text">
-                  <span id="share-password-label" class="share-field-label">控制密码</span>
-                  <code id="share-password"
-                        class="share-detail-value"
-                        data-no-i18n
-                        aria-labelledby="share-password-label"></code>
+              <div class="share-control-group">
+                <div id="share-password-row" class="share-detail-row" data-existing-share>
+                  <div class="share-detail-text">
+                    <span id="share-password-label" class="share-field-label">控制密码</span>
+                    <code id="share-password"
+                          class="share-detail-value"
+                          data-no-i18n
+                          aria-labelledby="share-password-label"></code>
+                  </div>
+                  <button id="share-password-reset"
+                          type="button"
+                          class="share-icon-button danger"
+                          data-no-icon
+                          aria-label="{{ '修改控制密码' if request.state.actor.role == 'admin' else '重置控制密码' }}"
+                          title="{{ '修改控制密码' if request.state.actor.role == 'admin' else '重置控制密码' }}">
+                    {% if request.state.actor.role == 'admin' %}{{ action_icon("编辑", false) }}{% else %}
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 2M4 17l2 2a8 8 0 0 0 13-3" />
+                    </svg>{% endif %}
+                  </button>
+                  <button type="button"
+                          class="share-icon-button"
+                          data-no-icon
+                          data-share-copy="password"
+                          aria-label="复制密码"
+                          title="复制密码">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="8" y="8" width="12" height="13" rx="2" />
+                      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+                    </svg>
+                  </button>
                 </div>
-                <button id="share-password-reset"
-                        type="button"
-                        class="share-icon-button danger"
-                        data-no-icon
-                        aria-label="{{ '修改控制密码' if request.state.actor.role == 'admin' else '重置控制密码' }}"
-                        title="{{ '修改控制密码' if request.state.actor.role == 'admin' else '重置控制密码' }}">
-                  {% if request.state.actor.role == 'admin' %}{{ action_icon("编辑", false) }}{% else %}
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 2M4 17l2 2a8 8 0 0 0 13-3" />
-                  </svg>{% endif %}
-                </button>
-                <button type="button"
-                        class="share-icon-button"
-                        data-no-icon
-                        data-share-copy="password"
-                        aria-label="复制密码"
-                        title="复制密码">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <rect x="8" y="8" width="12" height="13" rx="2" />
-                    <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-                  </svg>
-                </button>
+                <fieldset id="device-share-permissions" class="share-permissions">
+                  <legend>控制权限</legend>
+                  <div class="share-permission-options">
+                    <label>
+                      <input id="share-can-wake" type="checkbox" checked><span>允许开机</span>
+                    </label>
+                    <label>
+                      <input id="share-can-shutdown" type="checkbox" checked><span>允许关机</span>
+                    </label>
+                  </div>
+                  <p class="field-note">不勾选控制权限时，分享仅供预览。</p>
+                </fieldset>
               </div>
-              <div id="share-preview-password-row" class="share-detail-row share-secret">
+              <div id="share-preview-password-row" class="share-detail-row" data-existing-share>
                 <div class="share-detail-text">
                   <span id="share-preview-password-label" class="share-field-label">预览密码</span>
                   <code id="share-preview-password"
@@ -461,23 +475,12 @@
                   </svg>
                 </button>
               </div>
-              <p id="share-password-note" class="share-password-note" hidden>旧密码无法查看，更新后即可显示。</p>
+              <p id="share-password-note" data-existing-share class="share-password-note" hidden>旧密码无法查看，更新后即可显示。</p>
             </div>
           </div>
           <button id="share-history-open" type="button" data-no-icon aria-haspopup="dialog"
                   aria-controls="share-login-history" hidden>查看登录记录</button>
-          <fieldset id="device-share-permissions" class="share-permissions">
-            <legend>控制权限</legend>
-            <div class="share-permission-options">
-              <label>
-                <input id="share-can-wake" type="checkbox" checked><span>允许开机</span>
-              </label>
-              <label>
-                <input id="share-can-shutdown" type="checkbox" checked><span>允许关机</span>
-              </label>
-            </div>
-          </fieldset>
-          <p class="field-note">不勾选控制权限时，分享仅供预览。</p>
+
         </div>
         <p id="share-manager-error"
            class="share-manager-error"
@@ -1277,11 +1280,8 @@
         const link = shareManagerNode('share-link');
         const passwordInput = shareManagerNode('share-password');
         shareManagerNode('share-history-open').hidden = !data?.exists;
-        if (!data?.exists) {
-          credentials.hidden = true;
-          return;
-        }
-        credentials.hidden = false;
+        credentials.dataset.exists = String(Boolean(data?.exists));
+        if (!data?.exists) return;
         link.textContent = data.link || '';
         if (data.link) link.href = data.link;
         else link.removeAttribute('href');
@@ -1413,7 +1413,7 @@
         shareManagerLoaded = false;
         shareManagerNode('share-password').textContent = '';
         setShareDeviceInfo(device);
-        shareManagerNode('device-share-credentials').hidden = true;
+        shareManagerNode('device-share-credentials').dataset.exists = 'false';
         shareManagerNode('share-history-open').hidden = true;
         shareManagerNode('share-manager-save').hidden = true;
         syncShareManagerControls();
@@ -1680,7 +1680,7 @@
         shareManagerLoaded = false;
         for (const id of ['share-password', 'share-preview-password', 'share-link', 'share-info-name', 'share-info-mac', 'share-info-ip']) shareManagerNode(id).textContent = '';
         shareManagerNode('share-link').removeAttribute('href');
-        shareManagerNode('device-share-credentials').hidden = true;
+        shareManagerNode('device-share-credentials').dataset.exists = 'false';
         shareManagerNode('share-history-open').hidden = true;
       });
 
