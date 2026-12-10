@@ -6,7 +6,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{% block title %}管理后台{% endblock %}</title>
-    <meta name="wol-version" content="v0.12.110">
+    <meta name="wol-version" content="v0.12.112">
     <script>
       // Buttons are parsed before the scripts at the bottom have finished loading.
       // Block early interactions rather than replaying an unintended power action.
@@ -70,13 +70,13 @@
         document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       }
     </script>
-    <link rel="stylesheet" href="/static/app.css?v=20261210-03">
-    <script src="/static/navigation.js?v=20261210-03"></script>
+    <link rel="stylesheet" href="/static/app.css?v=20261210-06">
+    <script src="/static/navigation.js?v=20261210-06"></script>
     {% if request.state.authenticated %}
       <script id="wol-access" type="application/json">
         {{ {'role':request.state.actor.role, 'enabled':request.state.actor.enabled, 'permissions':request.state.actor.permissions}|tojson }}
       </script>
-      <script src="/static/permissions.js?v=20261210-03"></script>
+      <script src="/static/permissions.js?v=20261210-06"></script>
     {% endif %}
   </head>
   <body>
@@ -227,13 +227,13 @@
          class="toast-region"
          aria-live="polite"
          aria-atomic="true"></div>
-    <script src="/static/i18n.js?v=20261210-03"></script>
-    <script src="/static/icons.js?v=20261210-03"></script>
-    <script src="/static/sync.js?v=20261210-03"></script>
+    <script src="/static/i18n.js?v=20261210-06"></script>
+    <script src="/static/icons.js?v=20261210-06"></script>
+    <script src="/static/sync.js?v=20261210-06"></script>
 
-    <script src="/static/app.js?v=20261210-03"></script>
-    <script src="/static/tooltips.js?v=20261210-03"></script>
-    <script src="/static/tables.js?v=20261210-03"></script>
+    <script src="/static/app.js?v=20261210-06"></script>
+    <script src="/static/tooltips.js?v=20261210-06"></script>
+    <script src="/static/tables.js?v=20261210-06"></script>
     {% block script %}{% endblock %}
   </body>
 </html>

@@ -241,6 +241,7 @@ TABLES = (
     `username` VARCHAR(191) NOT NULL,
     `password_hash` VARCHAR(255) NOT NULL,
     `password_secret` VARCHAR(2048) NOT NULL DEFAULT '',
+    `preview_enabled` BIGINT NOT NULL DEFAULT 1,
     `preview_secret` VARCHAR(2048) NULL,
     `preview_seed` VARCHAR(512) NOT NULL DEFAULT '',
     `preview_version` BIGINT NOT NULL DEFAULT 0,

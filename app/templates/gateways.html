@@ -483,7 +483,7 @@
               data-sync-keys="gateway:{{ r.public_id }}"
               data-revision="{{ r.edit_revision }}"
               aria-labelledby="edit-title-{{ r.public_id }}">
-        <form onsubmit="event.preventDefault(); saveGateway('{{ r.public_id }}')">
+        <form onsubmit="event.preventDefault()">
           <div class="dialog-heading">
             <span class="dialog-symbol" aria-hidden="true">{{ action_icon("编辑") }}</span>
             <h2 id="edit-title-{{ r.public_id }}">编辑网关</h2>
@@ -604,15 +604,13 @@
                 </div>
               </div>
             </section>
-            <div class="gateway-config-actions">
-              <button type="submit">保存并下发</button>
-            </div>
+            <p class="gateway-autosave-status field-note" data-autosave-status role="status" aria-live="polite"></p>
             <section class="gateway-editor-section gateway-ota-section"
                      data-ota-gateway="{{ r.public_id }}"
                      data-ota="{{ r.ota|tojson|forceescape }}">
               <h3>远程 OTA 升级</h3>
               <p class="field-note">选择本站提供的固件 ZIP，升级保留配网和设备数据。</p>
-              <dl class="gateway-ota-details">
+              <div class="gateway-ota-summary"><dl class="gateway-ota-details">
                 <div>
                   <dt>当前版本</dt>
                   <dd data-ota-version data-no-i18n>
@@ -631,7 +629,7 @@
                         data-permission="gateway_ota"
                         onclick="checkOtaUpdate('{{ r.public_id }}')">检查更新</button>
                 <span class="field-note" data-ota-latest role="status" hidden></span>
-              </div>
+              </div></div>
               <div class="gateway-auto-update">
                 <div>
                   <label id="auto-ota-label-{{ r.public_id }}">OTA 自动更新</label>

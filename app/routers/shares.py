@@ -114,10 +114,16 @@ def _preview_credentials(share):
     return preview_credentials(share["username"], share["preview_seed"] or share["password_hash"])
 
 
+def _role_enabled(share, preview):
+    if preview:
+        return bool(share["preview_enabled"])
+    return bool(share["can_wake"] or share["can_shutdown"])
+
+
 def _guest(conn, request, share, write=False):
     cookie, csrf_cookie = cookie_names(share["token"])
     token = request.cookies.get(cookie, "")
-    if not token or len(token) > 128:
+    if not token or len(token) > 128 or not _role_enabled(share, token.startswith("view.")):
         return None
     session = conn.execute(
         """SELECT * FROM share_session WHERE token_hash=? AND share_id=?
@@ -198,12 +204,13 @@ def _details(request, row, conn=None):
         "exists": True,
         "revision": row["edit_revision"],
         "enabled": bool(row["enabled"]),
+        "preview_enabled": bool(row["enabled"] and row["preview_enabled"]),
         "username": row["username"],
         **_preview_credentials(row),
         "password": reveal_password(row["password_secret"], row["token"]),
         "link": str(request.base_url).rstrip("/") + "/share/" + row["token"],
-        "can_wake": bool(row["can_wake"]),
-        "can_shutdown": bool(row["can_shutdown"]),
+        "can_wake": bool(row["enabled"] and row["can_wake"]),
+        "can_shutdown": bool(row["enabled"] and row["can_shutdown"]),
         "expires_at": row["expires_at"],
         "can_reset": bool(can_reset),
     }
@@ -363,7 +370,7 @@ async def share_login(
     )
     # Older clients may still send a username. The password determines the role.
     expected_name = preview["preview_username"] if preview_login else share["username"]
-    if (username is not None and username != expected_name) or not (
+    if not _role_enabled(share, preview_login) or (username is not None and username != expected_name) or not (
         preview_login or (len(password) <= 1024 and await run_in_threadpool(
             verify_password, password, share["password_hash"]
         ))
@@ -374,7 +381,7 @@ async def share_login(
         session_token = "view." + session_token
     with db() as conn, atomic(conn):
         current = _share(conn, token)
-        if (not current or current["credential_version"] != share["credential_version"]
+        if (not current or not _role_enabled(current, preview_login)
                 or _credential_version(current, preview_login) != _credential_version(share, preview_login)):
             raise HTTPException(401, "分享已变更，请重新登录")
         ttl = (
@@ -716,8 +723,9 @@ async def toggle_share(
         if enabled:
             _device(conn, gid, did, True)
         conn.execute(
-            "UPDATE device_share SET enabled=?,credential_version=credential_version+1,updated_at=? WHERE id=?",
-            (int(enabled), time.time(), row["id"]),
+            """UPDATE device_share SET enabled=?,preview_enabled=?,credential_version=credential_version+1,
+               updated_at=? WHERE id=?""",
+            (int(enabled), int(row["preview_enabled"] or (enabled and not _role_enabled(row, False))), time.time(), row["id"]),
         )
         conn.execute("DELETE FROM share_session WHERE share_id=?", (row["id"],))
         _audit(conn, gid, did, "enabled" if enabled else "disabled")
@@ -737,39 +745,30 @@ async def share_settings(
     can_shutdown: bool = Form(...),
     password: str | None = Form(None),
     permissions_only: bool = Form(False),
+    preview_enabled: bool | None = Form(None),
 ):
     _require_admin(request, True)
-    with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
-        previous = _manage_share(conn, gid, did)
-        _device(conn, gid, did, True)
     if "password" in await request.form():
         raise HTTPException(400, "请在对应的密码设置中修改密码")
     with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
         row = _manage_share(conn, gid, did)
-        if (
-            row["id"] != previous["id"]
-            or row["credential_version"] != previous["credential_version"]
-        ):
-            raise HTTPException(409, "分享已变更，请重新打开设置")
-        _device(conn, gid, did, True)
-        enable = not permissions_only and not row["enabled"]
+        preview = bool(row["preview_enabled"]) if preview_enabled is None else preview_enabled
+        enabled = bool(can_wake or can_shutdown or preview)
+        if preview_enabled is None and permissions_only and not row["enabled"]:
+            enabled = False  # Older clients can preconfigure a paused share.
+        if (preview_enabled is None or (enabled and not row["enabled"]) or
+                (can_wake and not row["can_wake"]) or (can_shutdown and not row["can_shutdown"]) or
+                (preview and not row["preview_enabled"])):
+            _device(conn, gid, did, True)
+        control_changed = bool(row["enabled"] and _role_enabled(row, False)) != bool(enabled and (can_wake or can_shutdown))
+        preview_changed = bool(row["enabled"] and _role_enabled(row, True)) != bool(enabled and preview)
         conn.execute(
-            """UPDATE device_share SET enabled=?,can_wake=?,can_shutdown=?,
-            credential_version=credential_version+?,updated_at=? WHERE id=?""",
-            (
-                int(row["enabled"] or enable),
-                int(can_wake),
-                int(can_shutdown),
-                int(enable),
-                time.time(),
-                row["id"],
-            ),
+            """UPDATE device_share SET enabled=?,can_wake=?,can_shutdown=?,preview_enabled=?,
+            credential_version=credential_version+?,preview_version=?,updated_at=? WHERE id=?""",
+            (int(enabled), int(can_wake), int(can_shutdown), int(preview), int(control_changed),
+             _credential_version(row, True) + int(preview_changed), time.time(), row["id"]),
         )
-        if enable:
-            conn.execute("DELETE FROM share_session WHERE share_id=?", (row["id"],))
         _audit(conn, gid, did, "permissions")
-        if enable:
-            _audit(conn, gid, did, "enabled")
         result = _details(request, _manage_share(conn, gid, did), conn)
     return {**result, "msg": "分享设置已保存"}
 

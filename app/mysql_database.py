@@ -364,6 +364,7 @@ def init_mysql(conn):
                 "password_changed_at": "VARCHAR(32) NOT NULL DEFAULT ''",
             },
             "device_share": {
+                "preview_enabled": "BIGINT NOT NULL DEFAULT 1",
                 "preview_secret": "VARCHAR(2048) NULL",
                 "preview_seed": "VARCHAR(512) NOT NULL DEFAULT ''",
                 "preview_version": "BIGINT NOT NULL DEFAULT 0",

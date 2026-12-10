@@ -744,22 +744,89 @@ WolPage.mount(({
   function cancelEdit(id) {
     closeDialog('edit-' + id);
   }
-  async function saveGateway(id) {
+  const gatewayAutoSaveTimers = new Map();
+  const gatewayAutoSaveQueues = new Map();
+  const gatewayWifiDirty = new Set();
+
+  function gatewayEditorStatus(id, text, error = false) {
+    const node = document.querySelector(`#edit-${CSS.escape(id)} [data-autosave-status]`);
+    if (!node) return;
+    node.textContent = t(text);
+    node.classList.toggle('ota-error', error);
+  }
+
+  function gatewayFormData(id, includeWifi = false) {
     const fields = {
-      name: 'en',
-      ping_interval: 'ep',
-      heartbeat_timeout: 'eht',
-      heartbeat_send_interval: 'ehs',
-      wol_broadcast_addr: 'ewb',
-      scan_cidr: 'esc',
-      scan_concurrency: 'escc',
-      wifi_ssid: 'ewssid',
-      wifi_password: 'ewpw'
+      name: 'en', ping_interval: 'ep', heartbeat_timeout: 'eht',
+      heartbeat_send_interval: 'ehs', wol_broadcast_addr: 'ewb',
+      scan_cidr: 'esc', scan_concurrency: 'escc'
     };
     const data = Object.fromEntries(Object.entries(fields).map(([key, prefix]) => [key, document.getElementById(prefix + '-' + id).value]));
-    const result = await postForm('/gateway/' + id + '/update', data);
-    if (result?.ok) closeDialog('edit-' + id);
+    data.wifi_ssid = includeWifi ? document.getElementById('ewssid-' + id).value : '';
+    data.wifi_password = includeWifi ? document.getElementById('ewpw-' + id).value : '';
+    return data;
   }
+
+  async function saveGateway(id, {includeWifi = false} = {}) {
+    const dialog = document.getElementById('edit-' + id);
+    if (!dialog?.open) return;
+    const data = gatewayFormData(id, includeWifi);
+    gatewayEditorStatus(id, '正在保存…');
+    const previous = gatewayAutoSaveQueues.get(id) || Promise.resolve();
+    const operation = previous.catch(() => {}).then(async () => {
+      if (!dialog.isConnected || !dialog.open) return;
+      const result = await postForm('/gateway/' + id + '/update', data);
+      if (!result?.ok) {
+        gatewayEditorStatus(id, result?.msg || '保存失败，请检查配置', true);
+        return;
+      }
+      if (includeWifi) {
+        document.getElementById('ewpw-' + id).value = '';
+        gatewayWifiDirty.delete(id);
+      }
+      gatewayEditorStatus(id, result.msg || '已自动保存');
+      window.WolSync?.freeze(dialog);
+    });
+    gatewayAutoSaveQueues.set(id, operation);
+    try { await operation; } finally {
+      if (gatewayAutoSaveQueues.get(id) === operation) gatewayAutoSaveQueues.delete(id);
+    }
+  }
+
+  function queueGatewayAutoSave(id, includeWifi = false) {
+    clearTimeout(gatewayAutoSaveTimers.get(id));
+    gatewayEditorStatus(id, '等待保存…');
+    gatewayAutoSaveTimers.set(id, setTimeout(() => {
+      gatewayAutoSaveTimers.delete(id);
+      void saveGateway(id, {includeWifi});
+    }, 650));
+  }
+
+  document.addEventListener('input', event => {
+    const field = event.target;
+    const dialog = field.closest?.('.gateway-editor[open]');
+    if (!dialog || field.matches('[data-ota-file], [data-owner-search]')) return;
+    const id = dialog.id.slice(5);
+    if (field.id === 'ewssid-' + id || field.id === 'ewpw-' + id) {
+      gatewayWifiDirty.add(id);
+      if (document.getElementById('ewssid-' + id).value.trim() && document.getElementById('ewpw-' + id).value) queueGatewayAutoSave(id, true);
+      else gatewayEditorStatus(id, '填写新 WiFi 名称和密码后自动连接');
+      return;
+    }
+    if (field.matches('input:not([type=file])')) queueGatewayAutoSave(id);
+  });
+
+  document.addEventListener('change', event => {
+    const field = event.target;
+    const dialog = field.closest?.('.gateway-editor[open]');
+    if (!dialog || field.matches('[data-ota-file], [data-ota-auto]')) return;
+    const id = dialog.id.slice(5);
+    if (field.id === 'ewssid-' + id || field.id === 'ewpw-' + id) {
+      if (gatewayWifiDirty.has(id) && document.getElementById('ewssid-' + id).value.trim() && document.getElementById('ewpw-' + id).value) queueGatewayAutoSave(id, true);
+      return;
+    }
+    if (field.matches('input:not([type=file])')) queueGatewayAutoSave(id);
+  });
 
   let gatewayDeleteResolver;
 

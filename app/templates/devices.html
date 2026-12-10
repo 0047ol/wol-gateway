@@ -256,10 +256,10 @@
       <div class="dialog-actions device-editor-actions">
         <button type="button"
                 id="device-editor-unlink"
-                class="danger-outline dialog-footer-start"
+                class="unlink-text dialog-footer-start"
                 hidden
                 data-no-icon
-                onclick="unlinkWindowsService(editingDeviceId)">解绑</button>
+                onclick="unlinkWindowsService(editingDeviceId)">解绑关机服务</button>
         <div class="dialog-footer-end">
           <button type="button"
                   class="gray"
@@ -440,6 +440,7 @@
                     <label>
                       <input id="share-can-shutdown" type="checkbox" checked><span>允许关机</span>
                     </label>
+                    <button id="share-control-disable" type="button" class="share-role-action" data-no-icon data-existing-share>停用</button>
                   </div>
                   <p class="field-note">不勾选控制权限时，分享仅供预览。</p>
                 </fieldset>
@@ -452,6 +453,7 @@
                         data-no-i18n
                         aria-labelledby="share-preview-password-label"></code>
                 </div>
+                <button id="share-preview-toggle" type="button" class="share-role-action" data-no-icon>停用</button>
                 <button id="share-preview-password-reset"
                         type="button"
                         class="share-icon-button danger"
@@ -494,7 +496,7 @@
                 data-no-icon
                 hidden>删除</button>
         <div class="share-primary-action">
-          <button id="share-pause" type="button" class="danger" data-no-icon hidden>停用</button>
+          <button id="share-pause" type="button" class="gray" data-no-icon hidden onclick="closeDialog('device-share-dialog')">关闭</button>
           <button id="share-manager-save" type="submit" data-no-icon hidden>生成分享</button>
         </div>
       </div>
@@ -514,12 +516,19 @@
           <thead><tr>
             <th scope="col" data-sort-key="logged_at">登录时间</th>
             <th scope="col" data-sort-key="client">设备与权限</th>
+            <th scope="col" data-sort-key="role">权限</th>
             <th scope="col" data-sort-key="ip">IP</th>
           </tr></thead>
           <tbody id="share-history-body"></tbody>
         </table>
         <p id="share-history-message" role="status"></p>
       </div>
+    </form>
+  </dialog>
+  <dialog id="share-ua-dialog" class="ui-dialog" data-dialog-permission="device_share" aria-labelledby="share-ua-title">
+    <form method="dialog"><div class="dialog-heading"><span class="dialog-symbol">{{ action_icon("信息", false) }}</span><h2 id="share-ua-title">User-Agent</h2></div>
+      <p id="share-ua-client" class="field-note" data-no-i18n></p><code id="share-ua-value" data-no-i18n></code>
+      <div class="dialog-actions"><button type="button" class="gray" onclick="closeDialog('share-ua-dialog')">关闭</button></div>
     </form>
   </dialog>
   {% if request.state.actor.role == 'admin' %}
@@ -1210,12 +1219,18 @@
         const exists = Boolean(managingShare?.exists);
         const enabled = exists && Boolean(managingShare.enabled);
         const save = shareManagerNode('share-manager-save');
-        save.disabled = blocked || !configurable || enabled;
-        save.hidden = !shareManagerLoaded || enabled;
-        save.textContent = t(!exists ? '生成分享' : '启用');
-        const pause = shareManagerNode('share-pause');
-        pause.hidden = !shareManagerLoaded || !enabled;
-        pause.disabled = blocked || !enabled;
+        save.disabled = blocked || !configurable || exists;
+        save.hidden = !shareManagerLoaded || exists;
+        save.textContent = t('生成分享');
+        shareManagerNode('share-pause').hidden = !shareManagerLoaded || !exists;
+        const controlOn = enabled && (managingShare.can_wake || managingShare.can_shutdown);
+        const previewOn = enabled && managingShare.preview_enabled;
+        const control = shareManagerNode('share-control-disable');
+        setShareRoleToggle(control, controlOn, false);
+        control.disabled = blocked || !controlOn;
+        const preview = shareManagerNode('share-preview-toggle');
+        setShareRoleToggle(preview, previewOn, !previewOn);
+        preview.disabled = blocked || (!previewOn && !configurable);
         shareManagerNode('share-dialog-footer').hidden = !shareManagerLoaded;
         shareManagerNode('share-delete').hidden = !shareManagerLoaded || !exists;
         shareManagerNode('share-enabled-state').hidden = !shareManagerLoaded || !exists;
@@ -1228,6 +1243,19 @@
           button.disabled = blocked || !managingShare?.[button.dataset.shareCopy];
         });
         shareManagerNode('device-share-form').setAttribute('aria-busy', String(shareManagerBusy));
+      }
+
+      function setShareRoleToggle(button, enabled, canEnable) {
+        const label = t(enabled ? '停用' : canEnable ? '启用' : '已停用');
+        button.setAttribute('aria-label', label);
+        button.title = label;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', enabled ? 'M8 5v14M16 5v14' : 'm8 5 11 7-11 7V5Z');
+        svg.append(path);
+        button.replaceChildren(svg);
       }
 
       async function runShareManagerAction(action) {
@@ -1450,8 +1478,10 @@
         if (!managingShareDeviceId || shareManagerBusy || !shareManagerLoaded) return;
         const canWake = shareManagerNode('share-can-wake').checked;
         const canShutdown = shareManagerNode('share-can-shutdown').checked;
-        if (permissionsOnly ? !shareManagerChanges().dirty : managingShare?.enabled) return;
-        if (managingShare?.can_configure === false) return;
+        const previewToggle = event?.currentTarget?.id === 'share-preview-toggle';
+        if (permissionsOnly && (!managingShare?.exists || (!previewToggle && !shareManagerChanges().dirty))) return;
+        if (!permissionsOnly && managingShare?.exists) return;
+        if (managingShare?.can_configure === false && !(previewToggle && managingShare.preview_enabled)) return;
         setShareManagerError('');
         await runShareManagerAction(async (id, current) => {
           const creating = !managingShare?.exists;
@@ -1461,7 +1491,7 @@
             can_wake: canWake ? '1' : '0',
             can_shutdown: canShutdown ? '1' : '0'
           });
-          if (permissionsOnly) body.set('permissions_only', '1');
+          if (!creating) body.set('preview_enabled', (previewToggle ? !managingShare.preview_enabled : managingShare.preview_enabled) ? '1' : '0');
           let data;
           try {
             data = await shareRequest(url, {method: 'POST', body});
@@ -1528,22 +1558,6 @@
         } else setShareManagerError('复制失败，请手动复制各项内容');
       }
 
-      async function pauseDeviceShare() {
-        await runShareManagerAction(async (id, current) => {
-          if (!managingShare?.enabled) return;
-          const data = await shareRequest(`/api/gateway/${window.deviceGatewayId}/devices/${id}/share/toggle`, {
-            method: 'POST', body: new URLSearchParams({enabled: '0'})
-          });
-          if (!current()) return;
-          managingShare = {...managingShare, ...data};
-          window.WolSync.freeze(shareManagerNode('device-share-dialog'));
-          shareManagerNode('share-can-wake').checked = managingShare.can_wake;
-          shareManagerNode('share-can-shutdown').checked = managingShare.can_shutdown;
-          updateShareCredentials(managingShare);
-          showToast(data.msg, {success: true});
-        });
-      }
-
       async function deleteDeviceShare() {
         await runShareManagerAction(async (id, current) => {
           if (!await uiConfirm('删除后分享链接、账号和所有访客会话立即失效，确认删除分享？', {
@@ -1598,13 +1612,7 @@
       function addHistoryRow(item, index) {
         const row = historyBody.insertRow();
         const time = row.insertCell();
-        const [day, clock] = (item.logged_at || '—').split(' ');
-        time.textContent = day;
-        if (clock) {
-          const stamp = document.createElement('small');
-          stamp.textContent = clock;
-          time.append(stamp);
-        }
+        time.textContent = item.logged_at || '—';
         const device = row.insertCell();
         const toggle = document.createElement('button');
         toggle.type = 'button';
@@ -1612,29 +1620,22 @@
         toggle.dataset.noIcon = '';
         toggle.title = t('查看 UA');
         toggle.textContent = item.client;
-        const role = document.createElement('small');
-        role.textContent = t(item.role === 'preview' ? '仅预览' : '控制');
-        device.append(toggle, role);
+        device.append(toggle);
+        row.insertCell().textContent = t(item.role === 'preview' ? '仅预览' : '控制');
         row.insertCell().textContent = item.ip || '—';
 
-        const detail = historyBody.insertRow();
-        detail.id = `share-history-agent-${index}`;
-        detail.hidden = true;
-        const cell = detail.insertCell();
-        cell.colSpan = 3;
-        const raw = document.createElement('code');
-        raw.dataset.noI18n = '';
-        raw.textContent = item.ua || '—';
-        cell.append('UA · ', raw);
-        toggle.setAttribute('aria-controls', detail.id);
-        toggle.setAttribute('aria-expanded', 'false');
+        toggle.setAttribute('aria-haspopup', 'dialog');
+        toggle.setAttribute('aria-controls', 'share-ua-dialog');
         toggle.addEventListener('click', () => {
-          detail.hidden = !detail.hidden;
-          toggle.setAttribute('aria-expanded', String(!detail.hidden));
+          shareManagerNode('share-ua-client').textContent = [item.client, item.logged_at, item.ip].filter(Boolean).join(' · ');
+          shareManagerNode('share-ua-value').textContent = item.ua || '—';
+          openDialog('share-ua-dialog');
         });
       }
 
       function renderHistory() {
+        historyTable.querySelector('[data-sort-key="client"]').textContent = t('设备');
+        historyTable.querySelector('[data-sort-key="role"]').textContent = t('权限');
         const {sort, direction} = window.WolTables.options(historyTable.id);
         historyBody.replaceChildren();
         [...historyItems].sort((a, b) => window.WolTables.compare(a[sort], b[sort], sort) * (direction === 'asc' ? 1 : -1)).forEach(addHistoryRow);
@@ -1665,6 +1666,8 @@
       });
 
       historyPanel.addEventListener('close', () => {
+        if (shareManagerNode('share-ua-dialog').open) closeDialog('share-ua-dialog');
+        shareManagerNode('share-ua-value').textContent = '';
         historyRead++;
         setHistoryMessage('');
       });
@@ -1689,7 +1692,11 @@
       shareManagerNode('share-manager-close')?.addEventListener('click', () => closeDialog('device-share-dialog'));
       shareManagerNode('share-password-reset')?.addEventListener('click', () => resetSharePassword('control'));
       shareManagerNode('share-preview-password-reset')?.addEventListener('click', () => resetSharePassword('preview'));
-      shareManagerNode('share-pause')?.addEventListener('click', pauseDeviceShare);
+      shareManagerNode('share-preview-toggle').addEventListener('click', event => saveDeviceShare(event, true));
+      shareManagerNode('share-control-disable').addEventListener('click', event => {
+        shareManagerNode('share-can-wake').checked = shareManagerNode('share-can-shutdown').checked = false;
+        saveDeviceShare(event, true);
+      });
       shareManagerNode('share-delete')?.addEventListener('click', deleteDeviceShare);
       document.querySelectorAll('[data-share-copy]').forEach(button => button.addEventListener('click', () => copyShareValue(button.dataset.shareCopy, button)));
       const wakingDevices = new Set();

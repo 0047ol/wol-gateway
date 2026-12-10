@@ -434,6 +434,11 @@ async def update_gateway(
         row = gateway_snapshot(conn, gid)
         if error := gateway_action_error(row, allow_offline=True):
             return error
+        if wifi_ssid and wifi_ssid != row["wifi_ssid"] and not wifi_password:
+            return JSONResponse(
+                {"ok": False, "msg": "切换 Wi-Fi 名称时请同时填写新网络密码"},
+                status_code=400,
+            )
         conn.execute(
             """UPDATE gateway SET name=?, ping_interval=?, heartbeat_timeout=?,
                    heartbeat_send_interval=?, wol_broadcast_addr=?, scan_cidr=?,

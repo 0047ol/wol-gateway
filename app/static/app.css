@@ -2922,9 +2922,14 @@ html[data-ui-ready="loading"] button {
 
 #device-share-permissions .share-permission-options {
   display: flex;
-  flex-wrap: wrap;
-  column-gap: 18px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 14px;
 }
+
+#device-share-permissions .share-role-action { margin-inline-start: auto; }
+#device-share-permissions .share-permission-options label { white-space: nowrap; }
+#device-share-permissions .field-note { margin: 5px 0 0; font-size: 11px; }
 
 #device-share-permissions label {
   min-height: 36px;
@@ -3076,6 +3081,7 @@ html[data-ui-ready="loading"] button {
   min-height: 40px;
 }
 
+#device-editor .unlink-text,
 .share-management-dialog .share-delete-action {
   min-height: 40px;
   padding: 9px 4px;
@@ -3085,6 +3091,7 @@ html[data-ui-ready="loading"] button {
   box-shadow: none;
 }
 
+[data-theme=dark] #device-editor .unlink-text,
 [data-theme=dark] .share-management-dialog .share-delete-action {
   color: #ffb0a8;
 }
@@ -3150,6 +3157,7 @@ html[data-ui-ready="loading"] button {
 #share-history-table th, #share-history-table td { padding: 8px clamp(5px, 1.3vw, 12px); overflow-wrap: anywhere; }
 #share-history-table th { position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--bg) 65%, var(--surface)); }
 #share-history-table td { line-height: 1.45; }
+#share-history-table td:first-child { white-space: nowrap; }
 #share-history-table small { display: block; font-size: 12px; color: var(--muted); }
 #share-history-table td[colspan] { background: var(--bg); font-size: 12px; color: var(--muted); }
 #share-history-table code { white-space: pre-wrap; user-select: text; }
@@ -3157,11 +3165,13 @@ html[data-ui-ready="loading"] button {
   border: 0; padding: 3px 0; background: transparent; color: var(--text); box-shadow: none;
   font: inherit; font-weight: 600; text-align: start; min-height: 0; height: auto; display: inline;
 }
-.history-disclosure::after {
-  content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 2px 3px 6px;
-  border: solid var(--muted); border-width: 0 1px 1px 0; transform: rotate(45deg);
-}
-.history-disclosure[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: 0; }
+#share-ua-value { display: block; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.6; max-height: 45vh; overflow-y: auto; }
+#share-history-table .history-disclosure { color: var(--primary); }
+#device-share-dialog .share-role-action { margin-inline-start: auto; min-height: 36px; padding: 4px 6px; color: var(--danger, #ce5757); background: transparent; border: 0; box-shadow: none; font-size: 12px; }
+#device-share-dialog .share-role-action { width: 36px; min-width: 36px; padding: 6px; display: inline-grid; place-items: center; }
+#device-share-dialog .share-role-action svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#device-share-dialog .share-role-action:disabled { color: var(--muted); }
+#device-share-dialog .share-role-action:disabled {color: var(--muted);}
 #share-history-message { margin: 0; padding: 18px; text-align: center; color: var(--muted); }
 
 .batch-share-credentials {
@@ -3336,7 +3346,8 @@ button.gateway-editor-close:hover {
 }
 
 .gateway-editor-section+.gateway-editor-section,
-.gateway-config-actions+.gateway-editor-section {
+.gateway-config-actions+.gateway-editor-section,
+.gateway-autosave-status+.gateway-ota-section {
   margin-top: 22px;
   padding-top: 20px;
   border-top: 1px solid var(--border);
@@ -3601,21 +3612,8 @@ button.gateway-editor-close:hover {
   #device-editor .device-editor-actions button { min-width: 0; }
 }
 
-@media(max-width:600px) {
-  #device-editor[data-service-bound=true] .device-editor-actions .dialog-footer-end {
-    flex: 0 1 calc((100% - 10px) / 2);
-    margin-left: auto;
-  }
-
-  #device-editor[data-service-bound=true] #device-editor-unlink {
-    flex: 0 1 calc((100% - 10px) / 2);
-  }
-
-  #device-editor[data-service-bound=true] #device-editor-save {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-}
+#device-editor[data-service-bound=true] .device-editor-actions { justify-content: space-between; }
+#device-editor[data-service-bound=true] .device-editor-actions > * { flex: 0 0 auto; }
 
 .badge.device-count {
   color: var(--muted);
@@ -3639,19 +3637,23 @@ button.gateway-editor-close:hover {
   width: min(472px, calc(100vw - 24px));
 }
 
-.gateway-ota-details {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin: 12px 0;
-  font-size: 12px;
+.gateway-ota-summary {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 12px 20px; margin: 14px 0 18px; padding: 12px 0;
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
 }
-
-.gateway-ota-details>div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.gateway-ota-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; margin: 0; font-size: 12px; }
+.gateway-ota-details>div { display: grid; gap: 4px; min-width: 0; }
+.gateway-ota-section .gateway-update-check { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.gateway-ota-section .gateway-auto-update {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin: 0 0 14px; padding: 12px 0; border-bottom: 1px solid var(--line);
 }
+.gateway-ota-section .gateway-auto-update>div { min-width: 0; }
+.gateway-ota-section .gateway-auto-update p { max-width: 56ch; }
+.gateway-ota-section .gateway-ota-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 0; }
+.gateway-autosave-status { margin: 10px 0 0; font-size: 12px; }
+.gateway-autosave-status:empty { display: none; }
 
 .gateway-ota-details dt {
   color: var(--muted);
@@ -4170,6 +4172,15 @@ button.gateway-auto-switch[aria-checked=true]:hover {
 }
 
 @media (max-width: 540px) {
+  .gateway-ota-summary {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .gateway-ota-section .gateway-update-check {
+    justify-content: flex-start;
+  }
+
   .gateway-ota-controls button {
     flex: 1;
     min-height: 40px;

@@ -323,6 +323,8 @@ def init_db():
         share_columns = {
             r["name"] for r in _db.execute("PRAGMA table_info(device_share)")
         }
+        if "preview_enabled" not in share_columns:
+            _db.execute("ALTER TABLE device_share ADD COLUMN preview_enabled INTEGER NOT NULL DEFAULT 1")
         if "preview_secret" not in share_columns:
             _db.execute("ALTER TABLE device_share ADD COLUMN preview_secret TEXT")
         if "preview_seed" not in share_columns:

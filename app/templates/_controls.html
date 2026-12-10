@@ -1,7 +1,8 @@
 {# Initial controls match the enhanced UI before JavaScript loads. #}
 {% macro status_select(id, selected='all', device=false, user=false) -%}
   <div class="list-status-filter" data-default-action>
-    <select id="{{ id }}" aria-label="状态筛选">
+    <div class="custom-select" data-select-id="{{ id }}">
+    <select id="{{ id }}" aria-label="状态筛选" hidden tabindex="-1">
       {% set choices = [('all', '全部'), ('enabled', '启用'), ('disabled', '禁用')] if user else [('all', '全部'), ('online', '在线'), ('offline', '离线'), ('normal', '正常'), ('abnormal', '异常')] %}
       {% if device %}
         {% set choices = choices + [('unknown', '未知')] %}
@@ -9,6 +10,9 @@
       {% for value, label in choices %}<option value="{{ value }}"
         {% if selected == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
+    <button type="button" id="{{ id }}-trigger" class="select-trigger gray" aria-label="状态筛选" aria-haspopup="listbox" aria-expanded="false" aria-controls="{{ id }}-listbox"><span class="select-value">{{ dict(choices).get(selected, '全部') }}</span><svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="select-menu" id="{{ id }}-listbox" role="listbox" aria-labelledby="{{ id }}-trigger" hidden></div>
+    </div>
   </div>
 {%- endmacro %}
 
