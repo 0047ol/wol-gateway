@@ -2849,8 +2849,9 @@ html[data-ui-ready="loading"] button {
   background: color-mix(in srgb, var(--bg) 65%, var(--surface));
   border-radius: 12px;
   overflow: hidden;
-  margin-bottom: 22px;
 }
+
+#device-share-permissions { margin-top: 22px; }
 
 .share-management-dialog .share-detail-row {
   display: flex;
@@ -3096,7 +3097,7 @@ html[data-ui-ready="loading"] button {
 .toast button.toast-dismiss:hover, .toast button.toast-dismiss:focus-visible { color: var(--text); background: var(--bg); }
 .toast-dismiss svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 #share-history-open {
-  display: block; width: fit-content; min-height: 28px; margin: 0 10px 4px auto; padding: 3px 6px;
+  display: block; width: fit-content; min-height: 28px; margin: 4px 0 0 auto; padding: 3px 0 3px 8px;
   border: 0; background: transparent; box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 500;
 }
 #share-history-open:hover, #share-history-open:focus-visible { color: var(--primary); text-decoration: underline; }

@@ -461,13 +461,13 @@
                   </svg>
                 </button>
               </div>
-              <button id="share-history-open" type="button" data-no-icon aria-haspopup="dialog"
-                      aria-controls="share-login-history">查看登录记录</button>
               <p id="share-password-note" class="share-password-note" hidden>旧密码无法查看，更新后即可显示。</p>
             </div>
           </div>
+          <button id="share-history-open" type="button" data-no-icon aria-haspopup="dialog"
+                  aria-controls="share-login-history" hidden>查看登录记录</button>
           <fieldset id="device-share-permissions" class="share-permissions">
-            <legend>电源权限</legend>
+            <legend>控制权限</legend>
             <div class="share-permission-options">
               <label>
                 <input id="share-can-wake" type="checkbox" checked><span>允许开机</span>
@@ -477,7 +477,7 @@
               </label>
             </div>
           </fieldset>
-          <p class="field-note">不勾选电源权限时，分享仅供预览。</p>
+          <p class="field-note">不勾选控制权限时，分享仅供预览。</p>
         </div>
         <p id="share-manager-error"
            class="share-manager-error"
@@ -526,9 +526,11 @@
         <span class="dialog-symbol" aria-hidden="true">{{ action_icon("编辑", false) }}</span>
         <h2 id="share-edit-title"></h2>
       </div>
-      <label for="share-new-password">新密码</label>
-      <input id="share-new-password" type="password" autocomplete="new-password" required aria-describedby="share-password-help share-edit-effect">
-      <p class="field-note" id="share-password-help">自定义8至128个字符的密码。</p>
+      <div class="user-form-field">
+        <label for="share-new-password">新密码</label>
+        <input id="share-new-password" type="password" autocomplete="new-password" required aria-describedby="share-password-help share-edit-effect">
+        <p class="field-note" id="share-password-help">自定义8至128个字符的密码。</p>
+      </div>
       <p class="field-note" id="share-edit-effect"></p>
       <div class="dialog-actions">
         <button type="button" class="gray" onclick="closeDialog('share-password-editor')">取消</button>
@@ -556,11 +558,11 @@
         </button>
       </header>
       <div class="share-dialog-body">
-        <p class="share-intro">所选设备共用控制密码、预览密码和电源权限。</p>
+        <p class="share-intro">所选设备共用控制密码、预览密码和控制权限。</p>
         <ul id="batch-share-targets" class="confirmation-targets">
         </ul>
         <fieldset class="share-permissions">
-          <legend>电源权限</legend>
+          <legend>控制权限</legend>
           <div class="share-permission-options">
             <label>
               <input id="batch-share-can-wake" type="checkbox" checked><span>允许开机</span>
@@ -570,7 +572,7 @@
             </label>
           </div>
         </fieldset>
-        <p class="field-note">不勾选电源权限时，分享仅供预览。</p>
+        <p class="field-note">不勾选控制权限时，分享仅供预览。</p>
       </div>
       <div class="share-dialog-footer">
         <div class="share-primary-action">
@@ -1274,6 +1276,7 @@
         const credentials = shareManagerNode('device-share-credentials');
         const link = shareManagerNode('share-link');
         const passwordInput = shareManagerNode('share-password');
+        shareManagerNode('share-history-open').hidden = !data?.exists;
         if (!data?.exists) {
           credentials.hidden = true;
           return;
@@ -1411,6 +1414,7 @@
         shareManagerNode('share-password').textContent = '';
         setShareDeviceInfo(device);
         shareManagerNode('device-share-credentials').hidden = true;
+        shareManagerNode('share-history-open').hidden = true;
         shareManagerNode('share-manager-save').hidden = true;
         syncShareManagerControls();
         setShareManagerError('');
@@ -1677,6 +1681,7 @@
         for (const id of ['share-password', 'share-preview-password', 'share-link', 'share-info-name', 'share-info-mac', 'share-info-ip']) shareManagerNode(id).textContent = '';
         shareManagerNode('share-link').removeAttribute('href');
         shareManagerNode('device-share-credentials').hidden = true;
+        shareManagerNode('share-history-open').hidden = true;
       });
 
       shareManagerNode('device-share-permissions')?.addEventListener('change', event => saveDeviceShare(event, true));
