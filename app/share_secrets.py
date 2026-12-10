@@ -57,7 +57,7 @@ def seal_password(password, token):
     try:
         return (
             _cipher(create=True)
-            .encrypt(json.dumps([token, password]).encode())
+            .encrypt(json.dumps([token, password], ensure_ascii=False).encode())
             .decode()
         )
     except (OSError, ValueError):

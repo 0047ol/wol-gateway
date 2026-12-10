@@ -411,11 +411,12 @@
                         type="button"
                         class="share-icon-button danger"
                         data-no-icon
-                        aria-label="重置控制密码"
-                        title="重置控制密码">
+                        aria-label="{{ '修改控制密码' if request.state.actor.role == 'admin' else '重置控制密码' }}"
+                        title="{{ '修改控制密码' if request.state.actor.role == 'admin' else '重置控制密码' }}">
+                  {% if request.state.actor.role == 'admin' %}{{ action_icon("编辑", false) }}{% else %}
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 2M4 17l2 2a8 8 0 0 0 13-3" />
-                  </svg>
+                  </svg>{% endif %}
                 </button>
                 <button type="button"
                         class="share-icon-button"
@@ -441,11 +442,12 @@
                         type="button"
                         class="share-icon-button danger"
                         data-no-icon
-                        aria-label="重置预览密码"
-                        title="重置预览密码">
+                        aria-label="{{ '修改预览密码' if request.state.actor.role == 'admin' else '重置预览密码' }}"
+                        title="{{ '修改预览密码' if request.state.actor.role == 'admin' else '重置预览密码' }}">
+                  {% if request.state.actor.role == 'admin' %}{{ action_icon("编辑", false) }}{% else %}
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 2M4 17l2 2a8 8 0 0 0 13-3" />
-                  </svg>
+                  </svg>{% endif %}
                 </button>
                 <button type="button"
                         class="share-icon-button"
@@ -461,7 +463,7 @@
               </div>
               <button id="share-history-open" type="button" data-no-icon aria-haspopup="dialog"
                       aria-controls="share-login-history">查看登录记录</button>
-              <p id="share-password-note" class="share-password-note" hidden>旧密码无法查看，随机重置后即可显示。</p>
+              <p id="share-password-note" class="share-password-note" hidden>旧密码无法查看，更新后即可显示。</p>
             </div>
           </div>
           <fieldset id="device-share-permissions" class="share-permissions">
@@ -517,6 +519,24 @@
       </div>
     </form>
   </dialog>
+  {% if request.state.actor.role == 'admin' %}
+  <dialog id="share-password-editor" class="ui-dialog" data-dialog-permission="device_share" aria-labelledby="share-edit-title">
+    <form id="share-edit-form">
+      <div class="dialog-heading">
+        <span class="dialog-symbol" aria-hidden="true">{{ action_icon("编辑", false) }}</span>
+        <h2 id="share-edit-title"></h2>
+      </div>
+      <label for="share-new-password">新密码</label>
+      <input id="share-new-password" type="password" autocomplete="new-password" required aria-describedby="share-password-help share-edit-effect">
+      <p class="field-note" id="share-password-help">自定义8至128个字符的密码。</p>
+      <p class="field-note" id="share-edit-effect"></p>
+      <div class="dialog-actions">
+        <button type="button" class="gray" onclick="closeDialog('share-password-editor')">取消</button>
+        <button type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
   <dialog id="batch-share-options" data-dialog-permission="device_share"
           class="ui-dialog share-management-dialog"
           aria-labelledby="batch-share-options-title">
@@ -1281,18 +1301,54 @@
         shareManagerNode('share-info-ip').textContent = device.ip || '—';
       }
 
+      function enterSharePassword(preview) {
+        const dialog = shareManagerNode('share-password-editor');
+        const form = shareManagerNode('share-edit-form');
+        const input = shareManagerNode('share-new-password');
+        shareManagerNode('share-edit-title').textContent = t(preview ? '修改预览密码' : '修改控制密码');
+        shareManagerNode('share-edit-effect').textContent = t(preview ? '当前预览访客需要使用新密码重新登录。' : '当前控制访客需要使用新密码重新登录。');
+        form.reset();
+        input.setCustomValidity('');
+        return new Promise(resolve => {
+          let value = null;
+          form.onsubmit = event => {
+            event.preventDefault();
+            const length = Array.from(input.value).length;
+            const error = !input.value.trim() || length < 8 || length > 128 ? '请输入8至128个字符的密码' :
+              [managingShare?.password, managingShare?.preview_password].includes(input.value) ? '新密码不能与现有控制密码或预览密码相同' : '';
+            input.setCustomValidity(error ? t(error) : '');
+            if (!input.reportValidity()) return;
+            value = input.value;
+            closeDialog(dialog.id);
+          };
+          input.oninput = () => input.setCustomValidity('');
+          dialog.addEventListener('close', () => {
+            form.reset();
+            form.onsubmit = input.oninput = null;
+            resolve(value);
+          }, {once: true});
+          openDialog(dialog.id);
+          input.focus({preventScroll: true});
+        });
+      }
+
       async function resetSharePassword(role) {
         const preview = role === 'preview';
         if (shareManagerNode(preview ? 'share-preview-password-reset' : 'share-password-reset').disabled) return;
         await runShareManagerAction(async (id, current) => {
-          if (!await uiConfirm(preview ? '当前预览访客需要使用新密码重新登录。' : '当前控制访客需要使用新密码重新登录。', {
+          const body = new URLSearchParams({role});
+          if (shareManagerNode('share-password-editor')) {
+            const value = await enterSharePassword(preview);
+            if (value === null) return;
+            body.set('password', value);
+          } else if (!await uiConfirm(preview ? '当前预览访客需要使用新密码重新登录。' : '当前控制访客需要使用新密码重新登录。', {
               title: preview ? '重置预览密码' : '重置控制密码',
               confirmText: '重置',
               danger: true
             })) return;
           if (!current()) return;
           const data = await shareRequest(`/api/gateway/${window.deviceGatewayId}/devices/${id}/share/reset`, {
-            method: 'POST', body: new URLSearchParams({role})
+            method: 'POST', body
           });
           if (!current()) return;
           managingShare = {
@@ -1610,6 +1666,8 @@
       });
 
       shareManagerNode('device-share-dialog')?.addEventListener('close', () => {
+        const editor = shareManagerNode('share-password-editor');
+        if (editor?.open) editor.close();
         if (historyPanel.open) historyPanel.close();
         ++shareManagerRevision;
         managingShareDeviceId = '';

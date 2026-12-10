@@ -108,6 +108,9 @@ def _credential_version(share, preview):
 
 
 def _preview_credentials(share):
+    if share["preview_secret"]:
+        return {"preview_username": share["username"] + "-view",
+                "preview_password": reveal_password(share["preview_secret"], "preview:" + share["token"])}
     return preview_credentials(share["username"], share["preview_seed"] or share["password_hash"])
 
 
@@ -659,16 +662,29 @@ async def reset_share(
     request: Request, gid: GatewayId, did: int, role: str = Form("control")
 ):
     _require_admin(request, True)
-    if "password" in await request.form():
-        raise HTTPException(400, "分享密码仅支持随机重置，不能自定义")
+    form = await request.form()
+    custom = form.get("password")
+    if custom is not None:
+        if request.state.actor["role"] != "admin":
+            raise HTTPException(403, "仅管理员可自定义分享密码")
+        if not isinstance(custom, str) or not 8 <= len(custom) <= 128 or not custom.strip():
+            raise HTTPException(400, "请输入8至128个字符的密码")
     if role not in {"preview", "control"}:
         raise HTTPException(400, "无效的密码类型")
     with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
         previous = _resettable_share(conn, gid, did)
+    if custom is not None:
+        preview = _preview_credentials(previous)["preview_password"]
+        if hmac.compare_digest(custom.encode(), preview.encode()) or await run_in_threadpool(
+            verify_password, custom, previous["password_hash"]
+        ):
+            raise HTTPException(400, "新密码不能与现有控制密码或预览密码相同")
     if role == "control":
-        password = secrets.token_urlsafe(16)
+        password = custom if custom is not None else secrets.token_urlsafe(16)
         encoded = await run_in_threadpool(password_hash, password)
         sealed = seal_password(password, previous["token"])
+    else:
+        preview_secret = seal_password(custom, "preview:" + previous["token"]) if custom is not None else None
     with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
         row = _resettable_share(conn, gid, did)
         if any(row[k] != previous[k] for k in ("id", "credential_version", "preview_version")):
@@ -676,8 +692,8 @@ async def reset_share(
         preview_version = _credential_version(row, True)
         with atomic(conn):
             if role == "preview":
-                conn.execute("UPDATE device_share SET preview_seed=?,preview_version=?,updated_at=? WHERE id=?",
-                             (secrets.token_urlsafe(32), preview_version + 1, time.time(), row["id"]))
+                conn.execute("UPDATE device_share SET preview_secret=?,preview_seed=?,preview_version=?,updated_at=? WHERE id=?",
+                             (preview_secret, secrets.token_urlsafe(32), preview_version + 1, time.time(), row["id"]))
             else:
                 # Legacy preview passwords used the original salted control hash as their seed.
                 conn.execute("""UPDATE device_share SET preview_seed=?,preview_version=?,password_hash=?,
@@ -685,6 +701,8 @@ async def reset_share(
                     (row["preview_seed"] or row["password_hash"], preview_version, encoded, sealed, time.time(), row["id"]))
             _audit(conn, gid, did, "reset_" + role)
         result = _details(request, _manage_share(conn, gid, did), conn)
+    if custom is not None:
+        return {**result, "msg": "预览密码已修改" if role == "preview" else "控制密码已修改"}
     return {**result, "msg": "预览密码已重置" if role == "preview" else "控制密码已重置"}
 
 
@@ -725,7 +743,7 @@ async def share_settings(
         previous = _manage_share(conn, gid, did)
         _device(conn, gid, did, True)
     if "password" in await request.form():
-        raise HTTPException(400, "分享密码仅支持随机重置，不能自定义")
+        raise HTTPException(400, "请在对应的密码设置中修改密码")
     with mutation(("gateway", gid), ("device", did), ("share", did)) as conn:
         row = _manage_share(conn, gid, did)
         if (
